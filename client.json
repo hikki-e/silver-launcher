@@ -1,0 +1,27 @@
+{
+  "launch": {
+    "keySha256": "4d7965edbdb689e27e88ed59840da335c0c549bdaf463edc819e39478e3f7317",
+    "ivSha256": "b1e1eb9a40b3ed8373390d8726ea0d649e60855353fff47bce6c9d0168ee773a",
+    "env": "official_global_release"
+  },
+  "publicKeys": [
+    { "value": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkd8yy112w3su3dipez5r14KmsZ1U7Yz4lWB6KOwQgbSg5i2/c6c1qwPaVvNngZq5TNw6itYAlIn7U5MrLcT5GQ==" },
+    { "value": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfGf4skNGnut0nuR7TzXXLpHQ+j0Os/80IxyClevqR5Pk6XQk4dHN6inrmgZ4yUtX1rKk/cSMmbNOK4yEnu7Kaw==" },
+    { "value": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE49y/OR+xPWyjrL9LqCYWt9/6ZQKFu+0deC997VSVf2DhXlb+zdgb2TuuufomK97gzVIhWRKG8s8YWeU7n9B8VA==", "utf16": true }
+  ],
+  "urls": {
+    "https://account-master-tp.happyelements.cn/": "",
+    "https://login.elementagames.com/v3/": "",
+    "https://loginapi.leyuansu.com/v3/": "",
+    "https://accounth5-tp.happyelements.cn/": "",
+    "https://usercenter.elementagames.com/": "",
+    "https://account.leyuansu.com/": "",
+    "https://compliance.elementagames.com/": "",
+    "https://dyconfigsg.happyelements.com/": "",
+    "https://client-support.happyelements.com/": "",
+    "https://payapi.elementagames.com/": "",
+    "https://dp-collect.elementagames.com/collect": "collect",
+    "https://log.elementagames.com/logservice/v4": "logservice/v4",
+    "https://log.elementagames.com/crash/crashreport/v2": "crash/crashreport/v2"
+  }
+}
