@@ -351,11 +351,16 @@ function options(select, first, entries) {
 
 const THINGS = { artwork: 'Artworks', record: 'Records', writing: 'Writings', keepsake: 'Keepsakes', package: 'Lost packages', gossip: 'Streetside Gossip' };
 let things = remembered('collectables');
+const skippedThingKinds = new Set();
+const leftThings = new Set();
 const thingName = thing => thing.kind === 'package' ? 'Lost package' : thing.kind === 'gossip' ? catalog.gossip[thing.id.slice(1)] ?? 'Notice' : itemName(thing.item);
+
+/** Empty until the names are there. */
+const knownThings = () => catalog.items.length ? things?.collectables ?? [] : [];
 
 function shownThings() {
   const text = $('thing-search').value.trim().toLowerCase();
-  return (things?.collectables ?? []).filter(thing => (!$('thing-kind').value || thing.kind === $('thing-kind').value)
+  return knownThings().filter(thing => !skippedThingKinds.has(thing.kind)
     && (!$('thing-district').value || thing.block === $('thing-district').value)
     && ($('thing-done').checked || thing.state !== 'collected')
     && (!text || `${thingName(thing)} ${district(thing.block)}`.toLowerCase().includes(text)));
@@ -363,30 +368,73 @@ function shownThings() {
 
 function thingFilters() {
   const list = things?.collectables ?? [];
-  options($('thing-kind'), 'All kinds', Object.entries(THINGS));
+  $('thing-kinds').replaceChildren($('thing-kinds').querySelector('legend'), ...Object.entries(THINGS).map(([kind, title]) => {
+    const box = el('input', { type: 'checkbox', checked: !skippedThingKinds.has(kind) });
+    box.onchange = () => { skippedThingKinds[box.checked ? 'delete' : 'add'](kind); renderThings(); };
+    return el('label', { className: 'check' }, box, title, el('span', { className: 'quiet', data: { kind } }));
+  }));
   options($('thing-district'), 'All districts', [...new Set(list.map(thing => thing.block))].map(block => [block, district(block)]).sort((a, b) => a[1].localeCompare(b[1])));
+}
+
+const selectedThings = () => shownThings().filter(thing => thing.state === 'available' && !leftThings.has(thing.id));
+
+async function collectThings(ids) {
+  const { collected, skipped, rewards } = await api('collectables/collect', { ids });
+  await loadThings();
+  return [`Collected ${plural(collected.length, 'thing')}.`, ...skippedReasons(skipped), rewards.length ? `You got ${listed(rewards)}.` : ''].filter(Boolean).join(' ');
+}
+
+/** The checkbox of a kind follows the ones of its rows. */
+function thingChoices() {
+  for (const section of $('thing-list').children) {
+    const boxes = [...section.querySelectorAll('li input')];
+    const picked = boxes.filter(box => box.checked).length;
+    const all = section.querySelector('header input');
+    all.disabled = !boxes.length;
+    all.checked = picked > 0 && picked === boxes.length;
+    all.indeterminate = picked > 0 && picked < boxes.length;
+  }
+  const count = selectedThings().length;
+  $('thing-collect').textContent = !inWorld() ? 'Enter the world first' : count ? `Collect ${plural(count, 'thing')}` : 'Nothing to collect';
+  $('thing-collect').disabled = !inWorld() || !count || Boolean($('thing-collect').dataset.busy);
+}
+
+function thingRow(thing) {
+  const name = thingName(thing);
+  const status = { collected: ', collected', sealed: ', part of a quest' }[thing.state] ?? '';
+  const what = el('span', { className: 'what' }, name, el('small', { textContent: district(thing.block) + status }));
+  const plate = el('i', { className: 'tile', data: { look: thing.state === 'sealed' ? 'sealed' : 'collected' } });
+  if (thing.state === 'collected') return el('li', {}, plate, what);
+  const go = travelButton(thing.block, thing, name);
+  if (thing.state === 'sealed') return el('li', {}, plate, what, go);
+  const box = el('input', { type: 'checkbox', checked: !leftThings.has(thing.id) });
+  box.onchange = () => { leftThings[box.checked ? 'delete' : 'add'](thing.id); thingChoices(); };
+  const collect = el('button', { type: 'button', textContent: 'Collect', ariaLabel: `Collect ${name}`, disabled: !inWorld() });
+  collect.onclick = () => run(collect, $('thing-info'), 'Collecting.', () => collectThings([thing.id])).finally(() => { collect.disabled = !inWorld(); });
+  return el('li', {}, el('label', { className: 'pick' }, box, what), go, collect);
 }
 
 function renderThings() {
   if ($('collectables').hidden) return;
-  const all = things?.collectables ?? [];
+  const all = knownThings();
   const shown = shownThings();
-  const open = shown.filter(thing => thing.state === 'available');
-  $('thing-note').textContent = age(things) + (all.length && !shown.length ? 'Nothing matches. Change the filters.' : '');
+  const collected = list => `${list.filter(thing => thing.state === 'collected').length} of ${list.length}`;
+  $('thing-note').textContent = age(things) + (all.length ? `${collected(all)} collected. ` : '') + (all.length && !shown.length ? 'Nothing matches. Change the filters.' : '');
   redraw($('thing-list'), JSON.stringify([inWorld(), catalogVersion, catalog.items.length, shown.map(thing => [thing.id, thing.state])]), () =>
     Object.entries(THINGS).filter(([kind]) => shown.some(thing => thing.kind === kind)).map(([kind, title]) => {
-      const own = all.filter(thing => thing.kind === kind);
-      return group(title, `${own.filter(thing => thing.state === 'collected').length} of ${own.length} collected`, shown.filter(thing => thing.kind === kind).map(thing => {
-        const name = thingName(thing);
-        const status = { collected: ', collected', sealed: ', part of a quest' }[thing.state] ?? '';
-        return el('li', {}, el('i', { className: 'tile', data: { look: { available: 'selected', sealed: 'sealed' }[thing.state] ?? 'collected' } }),
-          el('span', { className: 'what' }, name, el('small', { textContent: district(thing.block) + status })),
-          ...thing.state === 'collected' ? [] : [travelButton(thing.block, thing, name)]);
-      }));
+      const section = group(title, `${collected(all.filter(thing => thing.kind === kind))} collected`, shown.filter(thing => thing.kind === kind).map(thingRow));
+      const every = el('input', { type: 'checkbox' });
+      every.onchange = () => {
+        const on = every.checked; // each click below updates this checkbox too
+        for (const box of section.querySelectorAll('li input')) if (box.checked !== on) box.click();
+      };
+      const heading = section.querySelector('h2');
+      heading.replaceWith(el('label', {}, every, heading.cloneNode(true)));
+      return section;
     }));
-  $('thing-bar').hidden = !all.length;
-  $('thing-collect').textContent = !inWorld() ? 'Enter the world first' : open.length ? `Collect ${plural(open.length, 'thing')}` : 'Nothing to collect';
-  $('thing-collect').disabled = !inWorld() || !open.length || Boolean($('thing-collect').dataset.busy);
+  for (const count of $('thing-kinds').querySelectorAll('span')) count.textContent = collected(all.filter(thing => thing.kind === count.dataset.kind));
+  $('thing-kinds').hidden = $('thing-bar').hidden = !all.length;
+  thingChoices();
 }
 
 async function loadThings() {
@@ -394,12 +442,8 @@ async function loadThings() {
   things = await refresh('collectables');
   if (before !== things.collectables.length || $('thing-district').options.length < 2) thingFilters();
 }
-for (const id of ['thing-search', 'thing-kind', 'thing-district', 'thing-done']) $(id).oninput = renderThings;
-$('thing-collect').onclick = () => run($('thing-collect'), $('thing-info'), 'Collecting. This can take a moment.', async () => {
-  const { collected, skipped, rewards } = await api('collectables/collect', { ids: shownThings().filter(thing => thing.state === 'available').map(thing => thing.id) });
-  await loadThings();
-  return [`Collected ${plural(collected.length, 'thing')}.`, ...skippedReasons(skipped), rewards.length ? `You got ${listed(rewards)}.` : ''].filter(Boolean).join(' ');
-});
+for (const id of ['thing-search', 'thing-district', 'thing-done']) $(id).oninput = renderThings;
+$('thing-collect').onclick = () => run($('thing-collect'), $('thing-info'), 'Collecting. This can take a moment.', () => collectThings(selectedThings().map(thing => thing.id)));
 
 // Missions
 

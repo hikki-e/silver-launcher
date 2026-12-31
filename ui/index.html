@@ -60,15 +60,15 @@
         <h1>Collectables</h1>
         <div class="filters">
           <label>Search <input id="thing-search" type="search" placeholder="Name or district" autocomplete="off"></label>
-          <label>Kind <select id="thing-kind"></select></label>
           <label>District <select id="thing-district"></select></label>
-          <label class="check"><input id="thing-done" type="checkbox"> Show collected ones</label>
+          <label class="check"><input id="thing-done" type="checkbox" checked> Show collected ones</label>
         </div>
+        <fieldset id="thing-kinds" class="filters"><legend>Collect these kinds</legend></fieldset>
       </div>
       <p id="thing-note" class="quiet"></p>
       <div id="thing-list" class="groups"></div>
       <div id="thing-bar" class="bar" hidden>
-        <p id="thing-info" aria-live="polite">The button collects everything the filters show. Quest objects are never touched.</p>
+        <p id="thing-info" aria-live="polite">Untick what you want to find yourself. Quest objects are never touched.</p>
         <button id="thing-collect" class="primary">Collect</button>
       </div>
     </section>

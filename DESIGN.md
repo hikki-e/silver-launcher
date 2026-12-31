@@ -230,7 +230,7 @@ Links in the rail, each with a game icon (1.75rem) in the colour of its text. Ho
 - **Groups:** one per kind or type, with the title and the finished count in quiet text. Rows run in as many 26rem columns as fit.
 - **Row:** a small plate (1.375rem), the name, a line with state and district, and "Go there". A mission opens to its description and hints; the true ending is folded again as a spoiler.
 - **Plate:** gold is available, fresh white is in progress, cobalt stripes are locked or part of a quest, grey is finished or collected. The state is always written out too.
-- **Collect:** the button in the bar takes what the filters show and names the count.
+- **Collect:** a collectable that can be taken has a checkbox instead of a plate, and its own Collect button. The kind filters show the progress of each kind, and a checkbox in each title ticks its rows. The button in the bar takes everything ticked and shown, and names the count.
 
 ### Travel Notice
 A gold-edged notice that stays at the top of the page and says how to finish the move in the game. A refusal uses the rust notice.
