@@ -1,5 +1,7 @@
+import { HINTS } from './hints.js';
+
 const $ = id => document.getElementById(id);
-const VIEWS = ['chests', 'items', 'logs', 'advanced'];
+const VIEWS = ['chests', 'collectables', 'missions', 'items', 'logs', 'advanced'];
 const KINDS = { low: 'Small', mid: 'Medium', high: 'Large', mailbox: 'Mailbox', sky: 'Sky chest', safe: 'Safe', other: 'Other' };
 const SEALS = {
   quest: 'sealed by a Mini Enigma or quest', patrol: 'sealed until its patrol is defeated',
@@ -10,7 +12,7 @@ const MAX_LINES = 2000;
 
 let state = {};
 let actionError = '';
-let catalog = { items: [], types: {}, regions: {} };
+let catalog = { items: [], types: {}, regions: {}, missions: [], gossip: {} };
 let catalogVersion;
 let itemsById = new Map();
 let chests = [];
@@ -18,6 +20,7 @@ let shownItems = PAGE;
 const leftOut = new Set();
 const skippedKinds = new Set();
 const fresh = new Set();
+let pinned; // the chest that was clicked or focused last
 const tray = new Map();
 const log = { lines: [], next: 0 };
 
@@ -25,7 +28,7 @@ async function api(path, body) {
   let response;
   try {
     response = await fetch(`/api/${path}`, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  } catch { throw new Error('The launcher does not answer. Run "silver-launcher ui" again.'); }
+  } catch { throw new Error('The launcher does not answer. Open silver-launcher.exe again.'); }
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(answer.error ?? `The launcher answered with error ${response.status}.`);
   return answer;
@@ -43,6 +46,7 @@ const plural = (count, word) => `${count.toLocaleString('en')} ${word}${count ==
 const itemName = id => itemsById.get(id)?.name ?? `Item ${id}`;
 const listed = grants => grants.map(grant => `${grant.count.toLocaleString('en')} × ${itemName(grant.id)}`).join(', ');
 const district = block => catalog.regions[block] ?? `Map ${block}`;
+const skippedReasons = skipped => Object.entries(Object.groupBy(skipped, one => one.reason)).map(([reason, list]) => `${list.length} skipped: ${reason}`);
 const inWorld = () => Boolean(state.player?.inWorld);
 const currentView = () => VIEWS.find(name => location.hash === `#/${name}`) ?? 'chests';
 
@@ -82,6 +86,8 @@ function render() {
     link.ariaCurrent = link.hash === `#/${view}` ? 'page' : null;
   renderStatus();
   renderChests();
+  renderThings();
+  renderMissions();
   $('give').disabled = !tray.size || !inWorld() || Boolean($('give').dataset.busy);
   $('give').textContent = tray.size ? `Give ${plural(tray.size, 'item')}` : 'Give items';
   if (tray.size && !inWorld()) $('give-info').textContent = 'Enter the world with your character first.';
@@ -216,6 +222,7 @@ function renderChests() {
   const count = chests.filter(isSelected).length;
   $('collect').textContent = count ? `Collect ${plural(count, 'chest')}` : 'Nothing to collect';
   $('collect').disabled = !count || Boolean($('collect').dataset.busy);
+  $('chest-travel').hidden = !byId.has(pinned) || byId.get(pinned).seal === 'instance';
 }
 
 async function loadChests() {
@@ -230,15 +237,37 @@ const tileChest = event => {
 };
 $('floors').addEventListener('click', event => {
   const chest = tileChest(event);
-  if (!chest || chest.state !== 'available' || chest.seal === 'instance') return;
+  if (!chest) return;
+  pin(chest);
+  if (chest.state !== 'available' || chest.seal === 'instance') return;
   leftOut[leftOut.has(chest.id) ? 'delete' : 'add'](chest.id);
   renderChests();
   $('chest-info').textContent = describe(chest);
 });
-for (const type of ['pointerover', 'focusin']) $('floors').addEventListener(type, event => {
+$('floors').addEventListener('pointerover', event => {
   const chest = tileChest(event);
   if (chest) $('chest-info').textContent = describe(chest);
 });
+// The pinned chest comes back on the way to the button that goes there.
+$('floors').addEventListener('pointerleave', () => {
+  const chest = chests.find(chest => chest.id === pinned);
+  if (chest) $('chest-info').textContent = describe(chest);
+});
+$('floors').addEventListener('focusin', event => {
+  const chest = tileChest(event);
+  if (chest) pin(chest);
+});
+function pin(chest) {
+  if (pinned) document.querySelector(`.tile[data-id="${CSS.escape(pinned)}"]`)?.classList.remove('pinned');
+  pinned = chest.id;
+  document.querySelector(`.tile[data-id="${CSS.escape(pinned)}"]`)?.classList.add('pinned');
+  $('chest-info').textContent = describe(chest);
+  $('chest-travel').hidden = chest.seal === 'instance';
+}
+$('chest-travel').onclick = () => {
+  const chest = chests.find(chest => chest.id === pinned);
+  if (chest) travel(chest.block, chest, `${KINDS[chest.kind] ?? 'Other'}, ${district(chest.block)}`);
+};
 $('floors').addEventListener('keydown', event => {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
   if (!step || !event.target.matches('.tile')) return;
@@ -259,9 +288,211 @@ $('collect').onclick = () => run($('collect'), $('chest-result'), 'Collecting. T
   });
   await loadChests();
   setTimeout(() => { for (const tile of document.querySelectorAll('.tile')) tile.style.removeProperty('--wait'); }, 1000);
-  const reasons = Object.entries(Object.groupBy(skipped, chest => chest.reason)).map(([reason, list]) => `${list.length} skipped: ${reason}`);
-  return [`Collected ${plural(collected.length, 'chest')}.`, ...reasons, rewards.length ? `You got ${listed(rewards)}.` : ''].filter(Boolean).join(' ');
+  return [`Collected ${plural(collected.length, 'chest')}.`, ...skippedReasons(skipped), rewards.length ? `You got ${listed(rewards)}.` : ''].filter(Boolean).join(' ');
 });
+
+// Travel
+
+let travelEnds;
+/** Arms a destination. The game only moves the player when it asks for a new position itself, which its Unstuck button does. */
+async function travel(map, { x, y, z }, name) {
+  const box = $('travel');
+  const text = box.querySelector('p');
+  clearTimeout(travelEnds);
+  try {
+    const { seconds } = await api('travel', { map, x, y, z });
+    text.textContent = `Destination: ${name}. In the game, open the main menu and choose Unstuck within ${Math.round(seconds / 60)} minutes. Stand still until you are moved.`;
+    box.classList.remove('error');
+    travelEnds = setTimeout(() => { box.hidden = true; }, seconds * 1000);
+  } catch (error) {
+    text.textContent = error.message;
+    box.classList.add('error');
+  }
+  box.hidden = false;
+}
+$('travel').querySelector('button').onclick = () => { $('travel').hidden = true; };
+
+function travelButton(map, place, name) {
+  const button = el('button', { type: 'button', className: 'go', textContent: 'Go there', ariaLabel: `Go to ${name}`, disabled: !inWorld() });
+  button.onclick = () => travel(map, place, name);
+  return button;
+}
+
+/** The last answer stays in this browser, so the lists can also be read while the game is off. */
+function remembered(key) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? undefined; } catch { return undefined; }
+}
+async function refresh(key) {
+  const answer = { ...await api(key), at: Date.now() };
+  localStorage.setItem(key, JSON.stringify(answer));
+  return answer;
+}
+const age = answer => inWorld() ? '' : answer ? `As of ${new Date(answer.at).toLocaleString()}. Enter the world to update this. ` : 'Press Start and enter the world to see your progress here. ';
+
+/** Builds a list again only if something in it changed, so that open details and focus survive updates. */
+function redraw(box, key, build) {
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...build());
+}
+
+function group(title, note, rows) {
+  return el('section', {}, el('header', {}, el('h2', { textContent: title }), el('span', { textContent: note })), el('ul', { className: 'rows cells' }, ...rows));
+}
+
+function options(select, first, entries) {
+  const value = select.value;
+  select.replaceChildren(el('option', { value: '', textContent: first }), ...entries.map(([value, textContent]) => el('option', { value, textContent })));
+  select.value = value;
+  if (select.selectedIndex < 0) select.value = '';
+}
+
+// Collectables
+
+const THINGS = { artwork: 'Artworks', record: 'Records', writing: 'Writings', keepsake: 'Keepsakes', package: 'Lost packages', gossip: 'Streetside Gossip' };
+let things = remembered('collectables');
+const thingName = thing => thing.kind === 'package' ? 'Lost package' : thing.kind === 'gossip' ? catalog.gossip[thing.id.slice(1)] ?? 'Notice' : itemName(thing.item);
+
+function shownThings() {
+  const text = $('thing-search').value.trim().toLowerCase();
+  return (things?.collectables ?? []).filter(thing => (!$('thing-kind').value || thing.kind === $('thing-kind').value)
+    && (!$('thing-district').value || thing.block === $('thing-district').value)
+    && ($('thing-done').checked || thing.state !== 'collected')
+    && (!text || `${thingName(thing)} ${district(thing.block)}`.toLowerCase().includes(text)));
+}
+
+function thingFilters() {
+  const list = things?.collectables ?? [];
+  options($('thing-kind'), 'All kinds', Object.entries(THINGS));
+  options($('thing-district'), 'All districts', [...new Set(list.map(thing => thing.block))].map(block => [block, district(block)]).sort((a, b) => a[1].localeCompare(b[1])));
+}
+
+function renderThings() {
+  if ($('collectables').hidden) return;
+  const all = things?.collectables ?? [];
+  const shown = shownThings();
+  const open = shown.filter(thing => thing.state === 'available');
+  $('thing-note').textContent = age(things) + (all.length && !shown.length ? 'Nothing matches. Change the filters.' : '');
+  redraw($('thing-list'), JSON.stringify([inWorld(), catalogVersion, catalog.items.length, shown.map(thing => [thing.id, thing.state])]), () =>
+    Object.entries(THINGS).filter(([kind]) => shown.some(thing => thing.kind === kind)).map(([kind, title]) => {
+      const own = all.filter(thing => thing.kind === kind);
+      return group(title, `${own.filter(thing => thing.state === 'collected').length} of ${own.length} collected`, shown.filter(thing => thing.kind === kind).map(thing => {
+        const name = thingName(thing);
+        const status = { collected: ', collected', sealed: ', part of a quest' }[thing.state] ?? '';
+        return el('li', {}, el('i', { className: 'tile', data: { look: { available: 'selected', sealed: 'sealed' }[thing.state] ?? 'collected' } }),
+          el('span', { className: 'what' }, name, el('small', { textContent: district(thing.block) + status })),
+          ...thing.state === 'collected' ? [] : [travelButton(thing.block, thing, name)]);
+      }));
+    }));
+  $('thing-bar').hidden = !all.length;
+  $('thing-collect').textContent = !inWorld() ? 'Enter the world first' : open.length ? `Collect ${plural(open.length, 'thing')}` : 'Nothing to collect';
+  $('thing-collect').disabled = !inWorld() || !open.length || Boolean($('thing-collect').dataset.busy);
+}
+
+async function loadThings() {
+  const before = things?.collectables.length;
+  things = await refresh('collectables');
+  if (before !== things.collectables.length || $('thing-district').options.length < 2) thingFilters();
+}
+for (const id of ['thing-search', 'thing-kind', 'thing-district', 'thing-done']) $(id).oninput = renderThings;
+$('thing-collect').onclick = () => run($('thing-collect'), $('thing-info'), 'Collecting. This can take a moment.', async () => {
+  const { collected, skipped, rewards } = await api('collectables/collect', { ids: shownThings().filter(thing => thing.state === 'available').map(thing => thing.id) });
+  await loadThings();
+  return [`Collected ${plural(collected.length, 'thing')}.`, ...skippedReasons(skipped), rewards.length ? `You got ${listed(rewards)}.` : ''].filter(Boolean).join(' ');
+});
+
+// Missions
+
+const STATES = { available: 'Available now', active: 'In progress', locked: 'Locked', finished: 'Finished', unknown: 'Not known yet' };
+const LOOKS = { available: 'selected', active: 'fresh', locked: 'sealed', finished: 'collected', unknown: 'available' };
+const FIRST = ['Major Cases', 'Untold Cases', 'City Errands', 'Old Tales', 'Private Requests']; // the rest follows in the order of the game files
+const HUNTS = 'WANTED'; // they end at any of several places, which are no endings of a story
+const EASY_TO_MISS = 'hints';
+let progress = remembered('missions');
+const openMissions = new Set();
+
+const missionKey = (type, id) => `${type}/${id}`;
+const hintOf = mission => mission.rows.map(row => mission.type === 1 && HINTS.get(row)).find(Boolean);
+
+/** The state of every mission, from the finished and running quest rows of the save. */
+function missionStates() {
+  if (!progress) return catalog.missions.map(mission => ({ mission, state: 'unknown' }));
+  const finished = new Set(progress.finished.map(([type, id]) => missionKey(type, id)));
+  const ready = new Set(progress.ready.map(([type, id]) => missionKey(type, id)));
+  const active = new Map(progress.active.map(row => [missionKey(row.type, row.id), row]));
+  const endings = new Set(progress.trueEndings);
+  const done = mission => mission.done[mission.any ? 'some' : 'every'](id => finished.has(missionKey(mission.type, id)));
+  const byRow = new Map(catalog.missions.flatMap(mission => mission.rows.map(row => [missionKey(mission.type, row), mission])));
+  return catalog.missions.map(mission => {
+    const running = mission.rows.map(id => active.get(missionKey(mission.type, id))).find(Boolean);
+    const begun = mission.rows.some(id => finished.has(missionKey(mission.type, id)));
+    // City encounters run from the moment they appear on the map, so only their second step means that they were begun.
+    const state = done(mission) ? 'finished' : running ? mission.type === 2 && running.step === 0 ? 'available' : 'active'
+      : mission.rows.some(id => ready.has(missionKey(mission.type, id))) ? 'available' : begun ? 'active' : 'locked';
+    const needs = state !== 'locked' ? [] : [
+      ...new Set(mission.needs.filter(([type, id]) => !finished.has(missionKey(type, id))).map(([type, id]) => [byRow.get(missionKey(type, id)), id])
+        // Some missions open only after one of the endings, which is the true one.
+        .filter(([other]) => other && other !== mission).map(([other, id]) => other.any && other.done.includes(id) ? `get the true ending of ${other.name}` : `finish ${other.name}`)),
+      ...mission.level > (state.player?.level ?? 0) ? [`reach level ${mission.level}`] : []
+    ];
+    return { mission, state, running, needs, otherEnding: mission.any && mission.category !== HUNTS && state === 'finished' && !mission.rows.some(id => endings.has(id)) };
+  });
+}
+
+function missionRow({ mission, state, running, needs = [], otherEnding }) {
+  const hint = hintOf(mission);
+  const key = missionKey(mission.type, mission.id);
+  const place = mission.area ?? (mission.map ? district(mission.map) : '');
+  const status = STATES[state] + (state === 'active' && running?.steps > 1 ? `, step ${running.step + 1} of ${running.steps}` : '')
+    + (otherEnding ? ', true ending still open' : '') + (needs.length ? `: ${needs.join(' and ')}` : '');
+  const more = [
+    mission.desc,
+    hint && `How to start: ${hint.start}`,
+    hint?.during && `Played during ${hint.during}.`,
+    hint?.story && `Opens after the story scene "${hint.story}".`,
+    state === 'locked' && !mission.known && !hint && 'The game data does not say what opens this one.'
+  ].filter(Boolean).map(textContent => el('p', { textContent }));
+  if (hint?.ending) more.push(el('details', {}, el('summary', { textContent: 'True ending (spoiler)' }), el('p', { textContent: hint.ending })));
+  const name = el('span', { textContent: mission.name });
+  const small = el('small', { textContent: [status, place].filter(Boolean).join('. ') });
+  const what = more.length ? el('details', { className: 'what', open: openMissions.has(key) }, el('summary', {}, name, small), ...more) : el('div', { className: 'what' }, name, small);
+  what.ontoggle = event => { if (event.target === what) openMissions[what.open ? 'add' : 'delete'](key); };
+  return el('li', {}, el('i', { className: 'tile', data: { look: LOOKS[state] } }), what,
+    ...mission.map && ['available', 'active', 'unknown'].includes(state) ? [travelButton(mission.map, mission, mission.name)] : []);
+}
+
+function renderMissions() {
+  if ($('missions').hidden) return;
+  const all = missionStates();
+  const text = $('mission-search').value.trim().toLowerCase();
+  const type = $('mission-type').value;
+  const wanted = $('mission-state').value;
+  let shown = all.filter(({ mission, state }) => (!type || (type === EASY_TO_MISS ? hintOf(mission) : mission.category === type))
+    && (!wanted || state === 'unknown' || (wanted === 'open' ? state !== 'finished' : state === wanted))
+    && (!text || `${mission.name} ${mission.area ?? ''}`.toLowerCase().includes(text)));
+  if (type === EASY_TO_MISS) {
+    const order = [...HINTS.keys()];
+    const rank = ({ mission }) => Math.min(...mission.rows.map(row => order.indexOf(row)).filter(index => index >= 0));
+    shown = shown.sort((a, b) => rank(a) - rank(b));
+  }
+  const finished = all.filter(({ state }) => state === 'finished').length;
+  $('mission-note').textContent = age(progress) + (!all.length ? catalog.warning ?? 'Reading the missions from the game files.'
+    : (progress ? `${finished} of ${all.length} finished. ` : '') + (shown.length ? '' : 'No mission matches. Change the filters.'));
+  redraw($('mission-list'), JSON.stringify([inWorld(), type, catalogVersion, shown.map(row => [row.mission.type, row.mission.id, row.state, row.running?.step, row.needs, row.otherEnding])]), () => {
+    if (type === EASY_TO_MISS) return shown.length ? [group('Easy to miss', 'in unlock order, from fan guides', shown.map(missionRow))] : [];
+    return [...Map.groupBy(shown, row => row.mission.category)].map(([category, rows]) => {
+      const own = all.filter(row => row.mission.category === category);
+      return group(category, progress ? `${own.filter(row => row.state === 'finished').length} of ${own.length} finished` : plural(own.length, 'mission'), rows.map(missionRow));
+    });
+  });
+}
+
+function missionFilters() {
+  const rank = ({ category }) => FIRST.includes(category) ? FIRST.indexOf(category) : FIRST.length;
+  catalog.missions.sort((a, b) => rank(a) - rank(b));
+  options($('mission-type'), 'All types', [[EASY_TO_MISS, 'Easy to miss'], ...[...new Set(catalog.missions.map(mission => mission.category))].map(name => [name, name])]);
+}
+for (const id of ['mission-search', 'mission-type', 'mission-state']) $(id).oninput = renderMissions;
 
 // Items
 
@@ -327,6 +558,8 @@ async function loadCatalog() {
   renderItems();
   renderTray();
   if (chests.length) buildFloors();
+  thingFilters();
+  missionFilters();
 }
 
 // Logs
@@ -419,6 +652,7 @@ $('reset').onclick = () => confirmed($('reset'), 'Close them again?') && run($('
 
 let polls = 0;
 let polling = false;
+let opened = true; // a view was opened, so its data loads at once
 async function poll() {
   if (polling) return;
   polling = true;
@@ -432,6 +666,9 @@ async function poll() {
     const view = currentView();
     // Chests opened in the game show up here within a few seconds.
     if (inWorld() && (!wasInWorld || !chests.length || (view === 'chests' && polls % 5 === 0)) && !$('collect').dataset.busy) await loadChests();
+    if (inWorld() && view === 'collectables' && (!wasInWorld || opened || polls % 5 === 0) && !$('thing-collect').dataset.busy) await loadThings();
+    if (inWorld() && view === 'missions' && (!wasInWorld || opened || polls % 5 === 0)) progress = await refresh('missions');
+    opened = false;
     if (view === 'logs') await loadLog();
   } catch (error) { state = { ...state, error: error.message }; }
   polls++;
@@ -440,6 +677,7 @@ async function poll() {
 }
 
 function openView() {
+  opened = true;
   render();
   if (currentView() === 'advanced') loadBackups().catch(error => { $('backup-info').textContent = error.message; });
   poll();

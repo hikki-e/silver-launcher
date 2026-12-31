@@ -9,7 +9,12 @@ namespace SilverLauncher;
 public sealed record CatalogItem(long Id, string? Name, string? Desc, int Type, int Rare, long Limit);
 
 /// <param name="Warning">Why the names are missing, else null.</param>
-public sealed record CatalogData(List<CatalogItem> Items, SortedDictionary<string, string> Types, SortedDictionary<string, string> Regions, string? Warning);
+public sealed record CatalogData(List<CatalogItem> Items, SortedDictionary<string, string> Types, SortedDictionary<string, string> Regions, string? Warning)
+{
+    public List<Mission> Missions { get; init; } = [];
+    /// <summary>The titles of signs and posters to read in the city.</summary>
+    public Dictionary<string, string> Gossip { get; init; } = [];
+}
 
 /// <summary>The items of the server with the names from the installed client.</summary>
 public sealed partial class Catalog(Settings settings)
@@ -27,7 +32,7 @@ public sealed partial class Catalog(Settings settings)
                 var version = settings.ContentVersion;
                 var changed = Directory.GetFiles(_tables).Max(File.GetLastWriteTimeUtc);
                 if (_loaded is { } loaded && loaded.Version == version && loaded.Tables == changed) return loaded.Data;
-                var data = Load(Path.Combine(settings.Root, "data", $"names-{version}.json"), changed);
+                var data = Load(Path.Combine(settings.Root, "data", $"catalog-{version}.json"), changed);
                 _loaded = (version, changed, data);
                 return data;
             }
@@ -47,46 +52,68 @@ public sealed partial class Catalog(Settings settings)
             try { return JsonSerializer.Deserialize<CatalogData>(File.ReadAllText(cache), JsonSerializerOptions.Web)!; }
             catch (JsonException) { }
         }
-        var data = Join(_tables,
-            Protobuf.Rows(Extract("pakchunk1-BaseTable-*.pak", "c_itemuitable.data")),
-            Protobuf.Rows(Extract("pakchunk81-EnglishText-*.pak", "c_en.data")));
+        var client = Extract("pakchunk1-BaseTable-*.pak", "c_itemuitable.data", "c_tasktypeuitable.data", "c_tasksetuitable.data", "c_observeboardtable.data").ConvertAll(Protobuf.Rows);
+        var texts = Protobuf.Rows(Extract("pakchunk81-EnglishText-*.pak", "c_en.data")[0]);
+        var data = Join(_tables, client[0], texts) with {
+            Missions = Missions.Build(_tables, TextOf(texts), client[1], client[2]),
+            Gossip = Gossip(client[3], TextOf(texts))
+        };
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
         File.WriteAllText(cache + ".tmp", JsonSerializer.Serialize(data, JsonSerializerOptions.Web));
         File.Move(cache + ".tmp", cache, overwrite: true);
         return data;
     }
 
-    /// <summary>Reads a table from the newest pak that has it.</summary>
-    private byte[] Extract(string paks, string table)
+    /// <summary>Reads each table from the newest pak that has it.</summary>
+    private List<byte[]> Extract(string paks, params string[] tables)
     {
         var keyOf = ContentManifest.PakKeyFinder(settings);
-        var path = $"{settings.ProjectName}/Content/TableData/Binary/Client/{table}";
+        var folder = $"{settings.ProjectName}/Content/TableData/Binary/Client/";
+        var found = new Dictionary<string, byte[]>();
         var work = Directory.CreateTempSubdirectory("silver-launcher-");
         try
         {
             foreach (var pak in new DirectoryInfo(settings.ContentPaksDir).EnumerateFiles(paks, SearchOption.AllDirectories)
                          .OrderByDescending(file => int.TryParse(PatchNumber().Match(file.Name).Groups[1].Value, out var number) ? number : 0))
             {
-                var start = new ProcessStartInfo(settings.Repak, ["--aes-key", keyOf(pak), "unpack", "-q", "-f", "-i", path, "-o", work.FullName, pak.FullName]) {
+                var missing = tables.Where(table => !found.ContainsKey(table)).ToList();
+                if (missing.Count == 0) break;
+                var start = new ProcessStartInfo(settings.Repak, ["--aes-key", keyOf(pak), "unpack", "-q", "-f", .. missing.SelectMany(table => new[] { "-i", folder + table }), "-o", work.FullName, pak.FullName]) {
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
                 using var repak = Process.Start(start)!;
                 repak.WaitForExit();
                 if (repak.ExitCode != 0) throw new UserError($"repak could not read {pak.Name}. Update the PAK_KEYS file.");
-                var file = Path.Combine(work.FullName, path);
-                if (File.Exists(file)) return File.ReadAllBytes(file);
+                foreach (var table in missing)
+                    if (Path.Combine(work.FullName, folder + table) is var file && File.Exists(file)) found[table] = File.ReadAllBytes(file);
             }
         }
         finally { work.Delete(recursive: true); }
-        throw new UserError($"{table} is not in the installed content.");
+        return [.. tables.Select(table => found.GetValueOrDefault(table) ?? throw new UserError($"{table} is not in the installed content."))];
+    }
+
+    public static Func<long?, string?> TextOf(IEnumerable<ProtoRow> rows)
+    {
+        var texts = new Dictionary<long, string>();
+        foreach (var row in rows) texts[row.Number(1)] = row.Text(2);
+        return id => id is { } known && texts.GetValueOrDefault(known) is { Length: > 0 } text ? text : null;
+    }
+
+    /// <summary>A sign has a title, or a category name, or only its text.</summary>
+    public static Dictionary<string, string> Gossip(IEnumerable<ProtoRow> rows, Func<long?, string?> text)
+    {
+        var titles = new Dictionary<string, string>();
+        foreach (var row in rows)
+            if (new[] { 7, 6, 8 }.Select(field => Missions.Clean(text(row.Number(field)))).FirstOrDefault(title => title is not null)?.Split('\n')[0] is { } title)
+                titles[$"{row.Number(1)}"] = title.Length > 80 ? $"{title[..80].TrimEnd()}\u2026" : title;
+        return titles;
     }
 
     public static CatalogData Join(string tables, IEnumerable<ProtoRow> itemRows, IEnumerable<ProtoRow> textRows)
     {
-        var texts = new Dictionary<long, string>();
-        foreach (var row in textRows) texts[row.Number(1)] = row.Text(2);
-        string? Text(long? id) => id is { } known && texts.GetValueOrDefault(known) is { Length: > 0 } text ? text : null;
+        var texts = textRows.ToList();
+        var Text = TextOf(texts);
 
         var named = new Dictionary<long, ProtoRow>();
         foreach (var row in itemRows) named[row.Number(1)] = row;
@@ -128,7 +155,7 @@ public sealed partial class Catalog(Settings settings)
                 regions[map] = same.Count() == 1 ? name : $"{name} ({places[areas.GetValueOrDefault(map)].FirstOrDefault() ?? map})";
     }
 
-    private static IEnumerable<JsonObject> Table(string tables, string name) =>
+    public static IEnumerable<JsonObject> Table(string tables, string name) =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(tables, $"{name}.json")))![name]!.AsObject().Select(row => row.Value!.AsObject());
 
     [GeneratedRegex(@"_(\d+)_P\.pak$")]

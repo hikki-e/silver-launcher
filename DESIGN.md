@@ -158,7 +158,7 @@ Neutral near-black carries the page. Pale gold leads, and cobalt is the only str
 ### Named Rules
 **The Fixed Meaning Rule.** Each tile fill has one meaning in every district. Selecting or filtering never recolours a sealed or collected tile.
 
-**The Cobalt Rule.** Cobalt belongs to the rail and to sealed tiles. Actions are gold.
+**The Cobalt Rule.** Cobalt belongs to the rail and to sealed or locked plates. Actions are gold.
 
 ## Typography
 
@@ -226,13 +226,22 @@ Links in the rail, each with a game icon (1.75rem) in the colour of its text. Ho
 - **Rows:** items and backups are lists with a rule under each row, not cards.
 - **Notice:** full-width dark rust block for launcher errors. Results and errors of one action appear as text near its button.
 
+### Collectable and Mission Lists
+- **Groups:** one per kind or type, with the title and the finished count in quiet text. Rows run in as many 26rem columns as fit.
+- **Row:** a small plate (1.375rem), the name, a line with state and district, and "Go there". A mission opens to its description and hints; the true ending is folded again as a spoiler.
+- **Plate:** gold is available, fresh white is in progress, cobalt stripes are locked or part of a quest, grey is finished or collected. The state is always written out too.
+- **Collect:** the button in the bar takes what the filters show and names the count.
+
+### Travel Notice
+A gold-edged notice that stays at the top of the page and says how to finish the move in the game. A refusal uses the rust notice.
+
 ### Chest Tiles (signature)
 - **Tile:** the plate, inset by 2px in a 2.5rem square.
 - **States:** will be collected is solid gold; left out is a dim-gold outline; just collected is fresh white; collected is grey; sealed has diagonal cobalt stripes.
 - **Type marks:** medium has a dot and large a diamond. Mailbox, sky chest and safe have game icons. Small has no mark. Marks are cream, or ink on gold and fresh tiles.
 - **Explanation:** the legend shows the states. The type filters show the marks, each beside its name.
 - **Header:** a district checkbox, the title, and the collected and sealed counts in quiet text.
-- **Behaviour:** tiles that can be selected are toggle buttons and turn lit gold on hover. The chest is described in the collect bar on hover and focus. Arrow keys move between tiles.
+- **Behaviour:** tiles that can be selected are toggle buttons and turn lit gold on hover. The chest is described in the collect bar on hover and focus. Arrow keys move between tiles. The tile clicked or focused last keeps a lit-gold outline, and "Go to this chest" leads to it.
 - **Motion:** a fill changes in 250ms. Collected tiles change in a wave, 3ms apart and capped at 600ms, and stay white until the pointer leaves the district. Reduced motion turns all transitions off.
 
 ## Do's and Don'ts

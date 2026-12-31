@@ -58,13 +58,16 @@ dist\silver-launcher.exe start
 ### 6. Or use the control page
 
 Double-click `dist\silver-launcher.exe`. It opens `http://127.0.0.1:10030/` in your browser. There you can start and stop
-the game, give yourself items by name, collect chests, read the server logs and back up or restore your save. Only your
-PC can open the page.
+the game, give yourself items by name, collect chests and collectables, follow every mission, read the server logs and
+back up or restore your save. Only your PC can open the page.
+
+**Go there** moves you to a chest, collectable or mission. After you press it, open the main menu in the game and choose
+**Unstuck** within two minutes. The server then puts you at that place instead.
 
 Keep the console window open while you play. `Ctrl+C` in it asks the game to close and then puts your own files back.
 If you close the window instead, the game keeps running and your files come back when you close it.
 
-Backups are in `data\backups`. Restoring one first makes a backup of the current save. The item names are read from the
+Backups are in `data\backups`. Restoring one first makes a backup of the current save. The names are read from the
 installed client, for which `REPAK` and `PAK_KEYS` must be set.
 
 ## Values in `.env`

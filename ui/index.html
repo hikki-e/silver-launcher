@@ -13,6 +13,8 @@
     <p class="brand">silver-launcher</p>
     <nav aria-label="Sections">
       <a href="#/chests" style="--icon: url(img/chests.png)">Chests</a>
+      <a href="#/collectables" style="--icon: url(img/collectables.png)">Collectables</a>
+      <a href="#/missions" style="--icon: url(img/missions.png)">Missions</a>
       <a href="#/items" style="--icon: url(img/items.png)">Items</a>
       <a href="#/logs" style="--icon: url(img/logs.png)">Logs</a>
       <a href="#/advanced" style="--icon: url(img/advanced.png)">Advanced</a>
@@ -26,6 +28,7 @@
 
   <main>
     <p id="error" class="notice error" role="alert" hidden></p>
+    <div id="travel" class="notice travel" hidden><p role="status"></p><button type="button">Close</button></div>
 
     <section id="chests" class="view" hidden>
       <div class="head">
@@ -47,8 +50,43 @@
           <p id="chest-result" aria-live="polite"></p>
           <p id="chest-info" class="quiet"></p>
         </div>
+        <button id="chest-travel" type="button">Go to this chest</button>
         <button id="collect" class="primary">Collect</button>
       </div>
+    </section>
+
+    <section id="collectables" class="view" hidden>
+      <div class="head">
+        <h1>Collectables</h1>
+        <div class="filters">
+          <label>Search <input id="thing-search" type="search" placeholder="Name or district" autocomplete="off"></label>
+          <label>Kind <select id="thing-kind"></select></label>
+          <label>District <select id="thing-district"></select></label>
+          <label class="check"><input id="thing-done" type="checkbox"> Show collected ones</label>
+        </div>
+      </div>
+      <p id="thing-note" class="quiet"></p>
+      <div id="thing-list" class="groups"></div>
+      <div id="thing-bar" class="bar" hidden>
+        <p id="thing-info" aria-live="polite">The button collects everything the filters show. Quest objects are never touched.</p>
+        <button id="thing-collect" class="primary">Collect</button>
+      </div>
+    </section>
+
+    <section id="missions" class="view" hidden>
+      <div class="head">
+        <h1>Missions</h1>
+        <div class="filters">
+          <label>Search <input id="mission-search" type="search" placeholder="Name or district" autocomplete="off"></label>
+          <label>Type <select id="mission-type"></select></label>
+          <label>Show <select id="mission-state">
+            <option value="open">Not finished</option><option value="available">Available now</option><option value="active">In progress</option>
+            <option value="locked">Locked</option><option value="finished">Finished</option><option value="">All</option>
+          </select></label>
+        </div>
+      </div>
+      <p id="mission-note" class="quiet"></p>
+      <div id="mission-list" class="groups"></div>
     </section>
 
     <section id="items" class="view" hidden>

@@ -176,8 +176,8 @@ public sealed class UiServer(Settings settings, int port = 10030, string? files 
             case ("GET", "catalog"): return Ok(_catalog.Get());
             case ("GET", "logs"): return Ok(Logs(request.QueryString["source"], request.QueryString["after"]));
             case ("GET", "backups"): return Ok(new { backups = _backups.List() });
-            case ("GET", "chests"): return Forward(HttpMethod.Get, "chests", null);
-            case ("POST", "items" or "chests/collect" or "chests/reset"): return Forward(HttpMethod.Post, path, Body(request));
+            case ("GET", "chests" or "collectables" or "missions"): return Forward(HttpMethod.Get, path, null);
+            case ("POST", "items" or "chests/collect" or "chests/reset" or "collectables/collect" or "travel"): return Forward(HttpMethod.Post, path, Body(request));
             case ("POST", "start"):
                 if (_quit.IsSet) throw new RequestError(409, "The control page is closing.");
                 _session.StartInBackground(withLog: Body(request)["log"] is JsonValue log && log.TryGetValue<bool>(out var on) && on);

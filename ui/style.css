@@ -97,6 +97,10 @@ div.empty { display: grid; gap: 1rem; justify-items: start; }
 .empty { font-size: 1.0625rem; padding: 1rem 0; }
 .notice { max-width: none; margin-bottom: 1.25rem; padding: 0.75rem 1rem; background: #3a1c10; border: 1px solid #c85828; white-space: pre-line; overflow-wrap: anywhere; }
 
+.travel { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #2b2716; border-color: var(--gold); }
+.travel.error { background: #3a1c10; border-color: #c85828; }
+.travel button { flex: none; }
+
 .floors { columns: 19rem; column-gap: 2.25rem; }
 .floor { break-inside: avoid; padding-bottom: 1.75rem; }
 .floor header { margin-bottom: 0.5rem; }
@@ -142,6 +146,7 @@ button.tile:hover:not(:disabled), button.tile:active:not(:disabled) { background
 .tile[aria-pressed]:hover { --look: var(--gold-lit); }
 .mark { position: relative; width: 1.75rem; height: 1.75rem; }
 .mark[data-kind=mid], .mark[data-kind=high] { width: 0.875rem; }
+.tile.pinned { outline: 2px solid var(--gold-lit); outline-offset: 0; }
 .tile:focus-visible { z-index: 1; outline-offset: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; color: var(--quiet); }
 .legend li { display: flex; align-items: center; gap: 0.5rem; }
@@ -173,6 +178,15 @@ button.tile:hover:not(:disabled), button.tile:active:not(:disabled) { background
 #tray-list .what { flex: 1 0 100%; }
 #tray-list input { flex: 1; }
 #item-more { margin-top: 1rem; }
+.groups { display: grid; gap: 2rem; padding-bottom: 2rem; }
+.groups header { display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 0.25rem; }
+.groups header span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); column-gap: 2.25rem; }
+.cells li { align-items: start; gap: 1.5rem; }
+.cells .tile { width: 1.375rem; height: 1.375rem; margin-top: 0.1rem; }
+.cells summary { cursor: pointer; list-style-position: outside; }
+.cells details p { margin-top: 0.5rem; color: #d3cdc0; }
+.cells details details { margin-top: 0.5rem; }
 .tray { position: sticky; top: 1.5rem; max-height: calc(100vh - 3rem); overflow-y: auto; display: grid; gap: 0.875rem; padding: 0.75rem; border: 1.5rem solid; border-image: url(img/frame.png) 47 59 / 2.35rem 2.95rem; }
 
 .log {

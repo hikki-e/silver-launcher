@@ -62,6 +62,74 @@ public sealed class UiTests : IDisposable
         Assert.All(Catalog.Join(_root, [], []).Items, item => Assert.Null(item.Name));
     }
 
+    [Fact]
+    public void BuildsTheQuestList()
+    {
+        void Table(string name, string rows) => Write($"{name}.json", $"{{\"{name}\":{{{rows}}}}}");
+        foreach (var name in new[] { "P_HuntStageTable", "P_AffinityInteractionReward", "P_RegionSequenceTable_Four", "P_RegionSequenceTable_Dayfair" }) Table(name, "");
+        // 1 leads to the hidden 2, which leads to 3. 4 and its endings 5 and 6 need 3 and level 20. 7 is hidden and waits for 4, 8 needs 7. 9 has no start.
+        Table("P_TasksList_QuestMain", """
+            "1":{"id":1,"steps":[10],"nextTasks":[2],"rewardId":7}, "2":{"id":2,"steps":[],"nextTasks":[3]}, "3":{"id":3,"steps":[30]}, "4":{"id":4,"steps":[],"rewardId":7},
+            "5":{"id":5,"steps":[50]}, "6":{"id":6,"steps":[60]}, "7":{"id":7,"steps":[70]}, "8":{"id":8,"steps":[]}, "9":{"id":9,"steps":[]}, "20":{"id":20,"steps":[]}, "21":{"id":21,"steps":[]}
+            """);
+        Table("P_TaskSteps_QuestMain", """
+            "10":{"id":10,"originTaskId":1,"actions":[100]}, "30":{"id":30,"originTaskId":3,"actions":[300]}, "50":{"id":50,"originTaskId":5}, "60":{"id":60,"originTaskId":6}, "70":{"id":70,"originTaskId":7}
+            """);
+        Table("P_TaskActions_QuestMain", """
+            "100":{"id":100,"originStep":10,"targetType":1,"mapId":100,"clientParam1":"10,20.6,30"}, "300":{"id":300,"originStep":30,"targetType":1,"mapId":100,"clientParam1":"900,900,900"},
+            "500":{"id":500,"originStep":50,"serverTargetType":34,"serverParam1":"1","serverParam2":"77"}, "600":{"id":600,"originStep":60,"serverTargetType":34,"serverParam1":"1","serverParam2":"78"},
+            "700":{"id":700,"originStep":70,"serverTargetType":20,"serverParam1":"4","serverParam2":"1"}
+            """);
+        Table("P_CaseStageTable", """ "1":{"id":1,"stageAdvanceType":3,"nextStageList":[77,78]} """);
+        Table("P_TaskAcceptTable", """ "1":{"taskType":1,"taskId":4,"unlockConditionId":1,"acceptConditionIdList":[2,3]}, "2":{"taskType":1,"taskId":8,"unlockConditionId":4} """);
+        Table("P_TaskAcceptCond", """
+            "1":{"id":1,"conditionType":4,"conditionParams":["20"]}, "2":{"id":2,"conditionType":5,"conditionParams":["1","3"]}, "3":{"id":3,"conditionType":1,"conditionParams":["3000","890","890","890"]},
+            "4":{"id":4,"conditionType":5,"conditionParams":["1","7"]}
+            """);
+        Table("P_AchievementTable", """ "1":{"subType":4,"args":["3"]} """);
+        Table("P_HuntNodeTable", """ "1":{"id":1,"taskType":1,"taskId":20} """);
+        Table("C_TaskTaskUITable", string.Join(',', new[] { (1, 1, 1), (3, 2, 2), (4, 3, 2), (5, 3, 2), (6, 3, 2), (8, 4, 2), (9, 5, 2), (20, 6, 25), (21, 7, 25) }
+            .Select(row => $$""" "{{row.Item1}}":{"id":{{row.Item1}},"taskName":{{row.Item2}},"taskAreaName":50,"taskType":{{(row.Item3 == 1 ? 1 : 2)}},"taskSetid":{{row.Item3}},"hideInpanel":false} """)
+            .Append(""" "2":{"id":2,"taskName":1,"hideInpanel":true} """)));
+        Table("P_SubRegionTable", """ "100001":{"id":100001,"subRegionName":51}, "100002":{"id":100002,"subRegionName":52} """);
+        Table("P_FunctionalNPC_Com", """ "1":{"mapId":100001,"position":"0,0,0"}, "2":{"mapId":100002,"position":"900,900,900"}, "3":{"mapId":555,"position":"10,20,30"} """);
+        Table("P_TasksList_POIQuest", """ "40":{"id":40,"steps":[]}, "41":{"id":41,"steps":[]} """);
+        Table("P_TaskSteps_POIQuest", "");
+        Table("P_TaskActions_POIQuest", "");
+        Table("P_RegionProgressTypeRegistTable", """ "5":{"id":5,"isTask":1}, "6":{"id":6} """);
+        Table("P_RegionSequenceTable_Morgue", """ "1":{"type":5,"paramId":[40]}, "2":{"type":6,"paramId":[41]} """);
+        Table("C_TaskTaskUITable_POI", """ "40":{"id":40,"taskName":60,"taskTypeid":61,"subregionId":100002,"poiPoint":"1.4,2,3"}, "41":{"id":41,"taskName":60} """);
+        var texts = new Dictionary<long, string> {
+            [1] = "Start", [2] = "Middle", [3] = "<i>Case</>", [4] = "After", [5] = "Lost", [6] = "Hunt", [7] = "Unreleased", [50] = "Riverside, Morgue Street", [51] = "Riverside", [52] = "Felix",
+            [60] = "Maze", [61] = "Mini Enigma", [70] = "Major Cases", [71] = "Untold Cases", [72] = "WANTED"
+        };
+        ProtoRow Named(int id, int text) => new((byte[])[.. Number(1, id), .. Number(2, text)]);
+
+        var quests = Missions.Build(_root, id => texts.GetValueOrDefault(id ?? 0), [Named(1, 70)], [Named(2, 71), Named(25, 72)]).ToDictionary(quest => quest.Name);
+
+        Assert.Equal(["After", "Case", "Hunt", "Lost", "Maze", "Middle", "Start"], quests.Keys.Order());
+        var start = quests["Start"];
+        Assert.Equal(("Major Cases", 10, 21, 30, "100001"), (start.Category, start.X, start.Y, start.Z, start.Map));
+        Assert.Equal([new[] { 1L, 1 }], quests["Middle"].Needs);
+        Assert.Null(quests["Middle"].X); // that objective is in another district
+        var split = quests["Case"];
+        Assert.Equal((4L, "Untold Cases", 20, true, "100002"), (split.Id, split.Category, split.Level, split.Any, split.Map));
+        Assert.Equal([4L, 5, 6], split.Rows);
+        Assert.Equal([5L, 6], split.Done);
+        Assert.Equal([new[] { 1L, 3 }], split.Needs);
+        Assert.Equal([new[] { 1L, 4 }], quests["After"].Needs);
+        Assert.False(quests["Lost"].Known);
+        Assert.Equal((2, "Mini Enigma", "Felix", 1), (quests["Maze"].Type, quests["Maze"].Category, quests["Maze"].Area, quests["Maze"].X));
+    }
+
+    [Fact]
+    public void NamesSignsByTitleOrText()
+    {
+        var rows = Protobuf.Rows(Table([.. Number(1, 5), .. Number(7, 1), .. Number(8, 2)], [.. Number(1, 6), .. Number(8, 2)], Number(1, 7)));
+        Assert.Equal(new Dictionary<string, string> { ["5"] = "Plaque", ["6"] = "First line" },
+            Catalog.Gossip(rows, id => id switch { 1 => "Plaque", 2 => "First line\nSecond line", _ => null }));
+    }
+
     // Logs
 
     [Fact]
@@ -248,6 +316,8 @@ public sealed class UiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await Post("/api/backups/restore", """{"name":"../.."}""", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Post("/api/items", """{"items":[]}""", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Post("/api/stop", "{}", null)).StatusCode);
+        foreach (var path in new[] { "collectables", "missions" }) Assert.Equal(HttpStatusCode.Conflict, (await http.GetAsync($"/api/{path}")).StatusCode);
+        foreach (var path in new[] { "collectables/collect", "travel" }) Assert.Equal(HttpStatusCode.Conflict, (await Post($"/api/{path}", "{}", null)).StatusCode);
 
         var made = JsonNode.Parse(await (await Post("/api/backups", "{}", null)).Content.ReadAsStringAsync())!;
         File.WriteAllText(Path.Combine(_root, "lunaria", "game_server.db"), "changed");
