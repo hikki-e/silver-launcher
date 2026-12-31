@@ -66,7 +66,7 @@ public sealed class UiTests : IDisposable
     public void BuildsTheQuestList()
     {
         void Table(string name, string rows) => Write($"{name}.json", $"{{\"{name}\":{{{rows}}}}}");
-        foreach (var name in new[] { "P_HuntStageTable", "P_AffinityInteractionReward", "P_RegionSequenceTable_Four", "P_RegionSequenceTable_Dayfair" }) Table(name, "");
+        foreach (var name in new[] { "P_AffinityInteractionReward", "P_RegionSequenceTable_Four", "P_RegionSequenceTable_Dayfair" }) Table(name, "");
         // 1 leads to the hidden 2, which leads to 3. 4 and its endings 5 and 6 need 3 and level 20. 7 is hidden and waits for 4, 8 needs 7. 9 has no start.
         Table("P_TasksList_QuestMain", """
             "1":{"id":1,"steps":[10],"nextTasks":[2],"rewardId":7}, "2":{"id":2,"steps":[],"nextTasks":[3]}, "3":{"id":3,"steps":[30]}, "4":{"id":4,"steps":[],"rewardId":7},
@@ -87,7 +87,9 @@ public sealed class UiTests : IDisposable
             "4":{"id":4,"conditionType":5,"conditionParams":["1","7"]}
             """);
         Table("P_AchievementTable", """ "1":{"subType":4,"args":["3"]} """);
-        Table("P_HuntNodeTable", """ "1":{"id":1,"taskType":1,"taskId":20} """);
+        Table("P_HuntRefreshBoardTable", """ "1":{"id":1,"nameId":73,"huntIds":[101,102]} """);
+        Table("P_HuntTable", """ "101":{"id":101,"stageIdList":[11,12]}, "102":{"id":102,"stageIdList":[21]}, "103":{"id":103,"stageIdList":[21]} """);
+        Table("P_HuntStageTable", """ "11":{"id":11,"nodeIdList":[110]}, "12":{"id":12,"nodeIdList":[120]}, "21":{"id":21,"nodeIdList":[210]} """);
         Table("C_TaskTaskUITable", string.Join(',', new[] { (1, 1, 1), (3, 2, 2), (4, 3, 2), (5, 3, 2), (6, 3, 2), (8, 4, 2), (9, 5, 2), (20, 6, 25), (21, 7, 25) }
             .Select(row => $$""" "{{row.Item1}}":{"id":{{row.Item1}},"taskName":{{row.Item2}},"taskAreaName":50,"taskType":{{(row.Item3 == 1 ? 1 : 2)}},"taskSetid":{{row.Item3}},"hideInpanel":false} """)
             .Append(""" "2":{"id":2,"taskName":1,"hideInpanel":true} """)));
@@ -101,13 +103,19 @@ public sealed class UiTests : IDisposable
         Table("C_TaskTaskUITable_POI", """ "40":{"id":40,"taskName":60,"taskTypeid":61,"subregionId":100002,"poiPoint":"1.4,2,3"}, "41":{"id":41,"taskName":60} """);
         var texts = new Dictionary<long, string> {
             [1] = "Start", [2] = "Middle", [3] = "<i>Case</>", [4] = "After", [5] = "Lost", [6] = "Hunt", [7] = "Unreleased", [50] = "Riverside, Morgue Street", [51] = "Riverside", [52] = "Felix",
-            [60] = "Maze", [61] = "Mini Enigma", [70] = "Major Cases", [71] = "Untold Cases", [72] = "WANTED"
+            [60] = "Maze", [61] = "Mini Enigma", [70] = "Major Cases", [71] = "Untold Cases", [72] = "WANTED", [73] = "Board", [74] = "???", [75] = "Harmant", [76] = "Noblewoman"
         };
         ProtoRow Named(int id, int text) => new((byte[])[.. Number(1, id), .. Number(2, text)]);
 
-        var quests = Missions.Build(_root, id => texts.GetValueOrDefault(id ?? 0), [Named(1, 70)], [Named(2, 71), Named(25, 72)]).ToDictionary(quest => quest.Name);
+        ProtoRow Hunt(int id, int name) => new((byte[])[.. Number(1, id), .. Number(9, name)]);
+        ProtoRow Node(int id, int name, string x) => new((byte[])[.. Number(1, id), .. Number(3, name), .. Bytes(11, [.. Text(1, "FVector"), .. Text(1, x), .. Text(1, "900.2"), .. Text(1, "900")])]);
 
-        Assert.Equal(["After", "Case", "Hunt", "Lost", "Maze", "Middle", "Start"], quests.Keys.Order());
+        var quests = Missions.Build(_root, id => texts.GetValueOrDefault(id ?? 0), [Named(1, 70)], [Named(2, 71), Named(25, 72)],
+            [Hunt(101, 75), Hunt(102, 74), Hunt(103, 75)], [Node(110, 76, "901.4"), Node(210, 76, "902")]).ToDictionary(quest => quest.Name);
+
+        Assert.Equal(["??? Noblewoman", "After", "Case", "Harmant", "Lost", "Maze", "Middle", "Start"], quests.Keys.Order());
+        var hunt = quests["Harmant"];
+        Assert.Equal((101L, 3, "Board", "Felix", 901, "100002"), (hunt.Id, hunt.Type, hunt.Category, hunt.Area, hunt.X, hunt.Map));
         var start = quests["Start"];
         Assert.Equal(("Major Cases", 10, 21, 30, "100001"), (start.Category, start.X, start.Y, start.Z, start.Map));
         Assert.Equal([new[] { 1L, 1 }], quests["Middle"].Needs);

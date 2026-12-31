@@ -32,7 +32,7 @@ public sealed partial class Catalog(Settings settings)
                 var version = settings.ContentVersion;
                 var changed = Directory.GetFiles(_tables).Max(File.GetLastWriteTimeUtc);
                 if (_loaded is { } loaded && loaded.Version == version && loaded.Tables == changed) return loaded.Data;
-                var data = Load(Path.Combine(settings.Root, "data", $"catalog-{version}.json"), changed);
+                var data = Load(Path.Combine(settings.Root, "data", $"catalog-{version}-2.json"), changed);
                 _loaded = (version, changed, data);
                 return data;
             }
@@ -52,10 +52,11 @@ public sealed partial class Catalog(Settings settings)
             try { return JsonSerializer.Deserialize<CatalogData>(File.ReadAllText(cache), JsonSerializerOptions.Web)!; }
             catch (JsonException) { }
         }
-        var client = Extract("pakchunk1-BaseTable-*.pak", "c_itemuitable.data", "c_tasktypeuitable.data", "c_tasksetuitable.data", "c_observeboardtable.data").ConvertAll(Protobuf.Rows);
+        var client = Extract("pakchunk1-BaseTable-*.pak", "c_itemuitable.data", "c_tasktypeuitable.data", "c_tasksetuitable.data", "c_observeboardtable.data",
+            "c_huntuitable.data", "c_huntnodeuitable.data").ConvertAll(Protobuf.Rows);
         var texts = Protobuf.Rows(Extract("pakchunk81-EnglishText-*.pak", "c_en.data")[0]);
         var data = Join(_tables, client[0], texts) with {
-            Missions = Missions.Build(_tables, TextOf(texts), client[1], client[2]),
+            Missions = Missions.Build(_tables, TextOf(texts), client[1], client[2], client[4], client[5]),
             Gossip = Gossip(client[3], TextOf(texts))
         };
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
@@ -176,6 +177,7 @@ public sealed class ProtoRow
     }
 
     public long Number(int field) => _numbers.GetValueOrDefault(field);
+    public ReadOnlyMemory<byte> Bytes(int field) => _bytes.GetValueOrDefault(field);
     public string Text(int field) => Encoding.UTF8.GetString(_bytes.GetValueOrDefault(field).Span);
 }
 

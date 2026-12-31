@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace SilverLauncher;
 
 /// <param name="Id">The first row. A quest is split into several rows: its start, its parts and its endings.</param>
-/// <param name="Type">1 for a main table quest, 2 for an enigma or another point of interest.</param>
+/// <param name="Type">1 for a main table quest, 2 for an enigma or another point of interest, 3 for a hunt of the bounty board.</param>
 /// <param name="Done">The rows that end the quest: all of them, or with <paramref name="Any"/> one of them.</param>
 /// <param name="Needs">[type, row] of the quests that must be finished first.</param>
 /// <param name="Known">False if no table says what starts it.</param>
@@ -15,7 +16,8 @@ public sealed record Mission(long Id, int Type, string Name, string Category, st
 /// <summary>Builds the quest list from the server's tables and the client's texts.</summary>
 public sealed partial class Missions
 {
-    private const int Main = 1, Poi = 2;
+    private const int Main = 1, Poi = 2, Hunt = 3;
+    private const int HuntSet = 25;
     private const int Reputation = 99987; // seven separate story gates share this one's name
 
     private readonly string _tables;
@@ -63,10 +65,11 @@ public sealed partial class Missions
         let type = Number(action.Value, "serverParam2")
         select (((int)(type == 0 ? Main : type), Number(action.Value, "serverParam1")), (action.Key.Type, Number(owner, "originTaskId")));
 
-    public static List<Mission> Build(string tables, Func<long?, string?> text, IEnumerable<ProtoRow> typeRows, IEnumerable<ProtoRow> setRows)
+    public static List<Mission> Build(string tables, Func<long?, string?> text, IEnumerable<ProtoRow> typeRows, IEnumerable<ProtoRow> setRows,
+        IEnumerable<ProtoRow> huntRows, IEnumerable<ProtoRow> huntNodeRows)
     {
         var builder = new Missions(tables, text);
-        return builder.WithoutIndirectNeeds([.. builder.MainQuests(typeRows, setRows), .. builder.PointsOfInterest()]);
+        return builder.WithoutIndirectNeeds([.. builder.MainQuests(typeRows, setRows), .. builder.PointsOfInterest(), .. builder.Hunts(huntRows, huntNodeRows)]);
     }
 
     private List<Mission> MainQuests(IEnumerable<ProtoRow> typeRows, IEnumerable<ProtoRow> setRows)
@@ -74,8 +77,6 @@ public sealed partial class Missions
         var types = typeRows.ToDictionary(row => row.Number(1), row => _text(row.Number(2)));
         var sets = setRows.ToDictionary(row => row.Number(1), row => _text(row.Number(2)));
         var ui = Table("C_TaskTaskUITable").ToDictionary(row => Number(row, "id"));
-        var hunts = Table("P_HuntNodeTable").Where(node => Number(node, "taskType") == Main).ToLookup(node => Number(node, "taskId"), node => Number(node, "id"));
-        var stages = Table("P_HuntStageTable").SelectMany(stage => Numbers(stage, "nodeIdList").Select(node => (node, Stage: Number(stage, "id")))).ToLookup(pair => pair.node, pair => pair.Stage);
         var achievements = Table("P_AchievementTable").Where(row => Number(row, "subType") == 4).Select(row => Number(row["args"]![0])).ToHashSet();
         var endings = Endings();
 
@@ -85,8 +86,8 @@ public sealed partial class Missions
                 var (row, type) = (ui[id], Number(ui[id], "taskType"));
                 return (type, Set: type == 2 ? Number(row, "taskSetid") : 0, Name: Name(row)!, Alone: Name(row) == Name(ui.GetValueOrDefault(Reputation)) ? id : 0);
             })
-            // Hunts without a node are not on any board, and nothing starts these two.
-            .Where(group => group.Any(id => hunts.Contains(id)) || !group.All(id => id is 910001 or 101001 || Number(ui[id], "taskSetid") == 25))
+            // The parts of hunts belong to the bounty board, and nothing starts this one.
+            .Where(group => group.Key.Set != HuntSet && !group.Contains(910001))
             .ToList();
         foreach (var id in groups.SelectMany(group => group)) _listed.Add((Main, id));
 
@@ -99,7 +100,7 @@ public sealed partial class Missions
             var area = First("taskAreaName");
             var (x, y, z, map) = Position(start, area);
             return new Mission(start, Main, group.Key.Name, sets.GetValueOrDefault(group.Key.Set) ?? types.GetValueOrDefault(group.Key.type) ?? "Other",
-                First("taskDesc"), area, rows, done, any, map, x, y, z, level, needs, known || rows.Any(hunts.Contains));
+                First("taskDesc"), area, rows, done, any, map, x, y, z, level, needs, known);
 
             string? First(string field) => rows.Select(id => Clean(_text(Number(ui[id], field)))).FirstOrDefault(text => text is not null);
         });
@@ -109,17 +110,9 @@ public sealed partial class Missions
         (List<long>, bool) Done(List<long> rows)
         {
             if (rows.Where(endings.Contains).ToList() is { Count: > 0 } ends) return (ends, true);
-            // One finished node completes a stage of a hunt.
-            if (rows.Where(hunts.Contains).ToList() is { Count: > 0 } nodes)
-            {
-                var last = nodes.Max(Stage);
-                return (nodes.Where(id => Stage(id) == last).ToList(), true);
-            }
             if (rows.Where(achievements.Contains).ToList() is { Count: > 0 } counted) return (counted, false);
             if (rows.Where(id => Number(_tasks[(Main, id)], "rewardId") != 0).ToList() is { Count: > 0 } paid) return (paid, false);
             return (rows.Where(id => !Numbers(_tasks[(Main, id)], "nextTasks").Any(rows.Contains)).ToList(), false);
-
-            long Stage(long id) => hunts[id].SelectMany(node => stages[node]).DefaultIfEmpty().Max();
         }
     }
 
@@ -130,6 +123,27 @@ public sealed partial class Missions
         return [.. from action in _actions
             where action.Key.Type == Main && Number(action.Value, "serverTargetType") == 34 && final.Contains(Number(action.Value, "serverParam2"))
             select Number(_steps[(Main, Number(action.Value, "originStep"))], "originTaskId")];
+    }
+
+    /// <summary>The hunts a bounty board can offer, placed where they begin.</summary>
+    private IEnumerable<Mission> Hunts(IEnumerable<ProtoRow> huntRows, IEnumerable<ProtoRow> nodeRows)
+    {
+        var hunts = huntRows.ToDictionary(row => row.Number(1));
+        var nodes = nodeRows.ToDictionary(row => row.Number(1));
+        var stages = Table("P_HuntStageTable").ToDictionary(row => Number(row, "id"));
+        var definitions = Table("P_HuntTable").ToDictionary(row => Number(row, "id"));
+        foreach (var board in Table("P_HuntRefreshBoardTable"))
+            foreach (var id in Numbers(board, "huntIds"))
+            {
+                if (!hunts.TryGetValue(id, out var hunt) || Clean(_text(hunt.Number(9))) is not { } name) continue;
+                var first = nodes.GetValueOrDefault(Numbers(stages[Numbers(definitions[id], "stageIdList").First()], "nodeIdList").First());
+                // Secret bounties all have the same title. The person to see first tells them apart.
+                if (name.All(letter => letter == '?') && Clean(_text(first?.Number(3))) is { } person) name = $"{name} {person}";
+                var at = first is null ? [] : Protobuf.Fields(first.Bytes(11)).Select(part => Encoding.UTF8.GetString(part.Bytes!.Value.Span)).Skip(1).ToList();
+                var (x, y, z, map) = Placed(Point(string.Join(',', at)));
+                yield return new Mission(id, Hunt, name, Clean(_text(Number(board, "nameId"))) ?? "Hunts", Clean(_text(hunt.Number(10))),
+                    map is null ? null : _districts.GetValueOrDefault(map), [id], [id], false, map, x, y, z, 0, [], true);
+            }
     }
 
     /// <summary>The ones the game counts for the exploration of a district.</summary>

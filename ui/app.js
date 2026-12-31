@@ -450,7 +450,7 @@ $('thing-collect').onclick = () => run($('thing-collect'), $('thing-info'), 'Col
 const STATES = { available: 'Available now', active: 'In progress', locked: 'Locked', finished: 'Finished', unknown: 'Not known yet' };
 const LOOKS = { available: 'selected', active: 'fresh', locked: 'sealed', finished: 'collected', unknown: 'available' };
 const FIRST = ['Major Cases', 'Untold Cases', 'City Errands', 'Old Tales', 'Private Requests']; // the rest follows in the order of the game files
-const HUNTS = 'WANTED'; // they end at any of several places, which are no endings of a story
+const HUNT = 3; // the type of the missions that the bounty board offers
 const EASY_TO_MISS = 'hints';
 let progress = remembered('missions');
 const openMissions = new Set();
@@ -479,7 +479,7 @@ function missionStates() {
         .filter(([other]) => other && other !== mission).map(([other, id]) => other.any && other.done.includes(id) ? `get the true ending of ${other.name}` : `finish ${other.name}`)),
       ...mission.level > (state.player?.level ?? 0) ? [`reach level ${mission.level}`] : []
     ];
-    return { mission, state, running, needs, otherEnding: mission.any && mission.category !== HUNTS && state === 'finished' && !mission.rows.some(id => endings.has(id)) };
+    return { mission, state, running, needs, otherEnding: mission.any && state === 'finished' && !mission.rows.some(id => endings.has(id)) };
   });
 }
 
@@ -487,7 +487,8 @@ function missionRow({ mission, state, running, needs = [], otherEnding }) {
   const hint = hintOf(mission);
   const key = missionKey(mission.type, mission.id);
   const place = mission.area ?? (mission.map ? district(mission.map) : '');
-  const status = STATES[state] + (state === 'active' && running?.steps > 1 ? `, step ${running.step + 1} of ${running.steps}` : '')
+  const label = mission.type !== HUNT ? STATES[state] : { available: 'On the board now', locked: 'Not on the board now' }[state] ?? STATES[state];
+  const status = label + (state === 'active' && running?.steps > 1 ? `, step ${running.step + 1} of ${running.steps}` : '')
     + (otherEnding ? ', true ending still open' : '') + (needs.length ? `: ${needs.join(' and ')}` : '');
   const more = [
     mission.desc,
@@ -502,7 +503,7 @@ function missionRow({ mission, state, running, needs = [], otherEnding }) {
   const what = more.length ? el('details', { className: 'what', open: openMissions.has(key) }, el('summary', {}, name, small), ...more) : el('div', { className: 'what' }, name, small);
   what.ontoggle = event => { if (event.target === what) openMissions[what.open ? 'add' : 'delete'](key); };
   return el('li', {}, el('i', { className: 'tile', data: { look: LOOKS[state] } }), what,
-    ...mission.map && ['available', 'active', 'unknown'].includes(state) ? [travelButton(mission.map, mission, mission.name)] : []);
+    ...mission.map && (mission.type === HUNT ? ['active'] : ['available', 'active', 'unknown']).includes(state) ? [travelButton(mission.map, mission, mission.name)] : []);
 }
 
 function renderMissions() {
