@@ -68,6 +68,10 @@ public static partial class ContentManifest
             });
         }
 
+        var (officialVersion, officialHashes) = OfficialHashes(settings);
+        foreach (var (name, entry) in cache)
+            if (officialHashes.TryGetValue(entry.Md5, out var hash)) cache[name] = entry with { Hash = hash };
+
         foreach (var match in clientLogs.SelectMany(File.ReadLines).Select(line => ClientHash().Match(line)).Where(match => match.Success))
         {
             var name = match.Groups["name"].Value;
@@ -99,6 +103,16 @@ public static partial class ContentManifest
         File.WriteAllText(cacheFile, JsonSerializer.Serialize(cache));
         Console.WriteLine($"{files.Count} files of version {version} written to {settings.Manifest}");
         if (missing > 0) Console.WriteLine($"Warning: Lunaria's assets\\pak-keys.json has no key for {missing} of the installed paks, so their content will not load.");
+        if (officialVersion != version) Console.WriteLine($"Warning: Lunaria's assets\\queryversionres.json is for version {officialVersion}, so the client may download newer files again. Update Lunaria, then run manifest again.");
+    }
+
+    /// <summary>The client hashes large files in its own way, so its hashes are taken from the official list, by MD5.</summary>
+    private static (string? Version, Dictionary<string, string> Hashes) OfficialHashes(Settings settings)
+    {
+        var data = JsonNode.Parse(File.ReadAllText(Path.Combine(settings.LunariaDir, "assets", "queryversionres.json")))!["Data"]![0]!;
+        return ((string?)data["ver"], data["fileinfo"]!.AsArray()
+            .DistinctBy(file => (string)file!["full_md5"]!)
+            .ToDictionary(file => (string)file!["full_md5"]!, file => (string)file!["hash"]!));
     }
 
     public static string? VersionOf(string manifest) => File.Exists(manifest)

@@ -158,6 +158,7 @@ and `a-f`.
 | `Port 10030 can not be used` | Another program uses this port. Close it. |
 | Items have no names | Check `REPAK`, download the `PAK_KEYS` file again and reload the page. |
 | `... did not start` | Look at the files in `logs`. |
+| `... queryversionres.json is for version ...` | Update Lunaria, then run `manifest` again. |
 | The client downloads content again | Run `start --log` once, then `manifest logs\client.log`. |
 | The window was closed or the PC crashed | Close the client and run `restore`. |
 
