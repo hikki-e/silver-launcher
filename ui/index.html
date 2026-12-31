@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>silver-launcher</title>
+  <link rel="icon" href="img/chests.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="rail">
+    <p class="brand">silver-launcher</p>
+    <nav aria-label="Sections">
+      <a href="#/chests" style="--icon: url(img/chests.png)">Chests</a>
+      <a href="#/items" style="--icon: url(img/items.png)">Items</a>
+      <a href="#/logs" style="--icon: url(img/logs.png)">Logs</a>
+      <a href="#/advanced" style="--icon: url(img/advanced.png)">Advanced</a>
+    </nav>
+    <section class="status" aria-label="Status">
+      <ul id="servers"></ul>
+      <p id="message" role="status"></p>
+      <button id="power" class="primary" disabled>Start</button>
+    </section>
+  </header>
+
+  <main>
+    <p id="error" class="notice error" role="alert" hidden></p>
+
+    <section id="chests" class="view" hidden>
+      <div class="head">
+        <h1>Chests</h1>
+        <fieldset id="kinds" class="filters"><legend>Collect these types</legend></fieldset>
+      </div>
+      <ul id="legend" class="legend" hidden>
+        <li><i class="tile" data-look="selected"></i>Will be collected</li>
+        <li><i class="tile" data-look="available"></i>Left out</li>
+        <li><i class="tile" data-look="fresh"></i>Just collected</li>
+        <li><i class="tile" data-look="collected"></i>Collected</li>
+        <li><i class="tile" data-look="sealed"></i>Sealed, never touched</li>
+      </ul>
+      <p id="sealed-why" class="quiet"></p>
+      <div id="chests-empty" class="empty" hidden><p></p><button class="primary">Start</button></div>
+      <div id="floors" class="floors"></div>
+      <div id="collect-bar" class="bar" hidden>
+        <div>
+          <p id="chest-result" aria-live="polite"></p>
+          <p id="chest-info" class="quiet"></p>
+        </div>
+        <button id="collect" class="primary">Collect</button>
+      </div>
+    </section>
+
+    <section id="items" class="view" hidden>
+      <div class="head">
+        <h1>Items</h1>
+        <div class="filters">
+          <label>Search <input id="item-search" type="search" placeholder="Name or id" autocomplete="off"></label>
+          <label>Type <select id="item-type"><option value="">All types</option></select></label>
+          <label class="check"><input id="item-unnamed" type="checkbox"> Show items without a name</label>
+        </div>
+      </div>
+      <div class="split">
+        <div>
+          <p id="item-count" class="quiet" role="status"></p>
+          <ul id="item-list" class="rows"></ul>
+          <button id="item-more" hidden>Show 100 more</button>
+        </div>
+        <form id="tray" class="tray">
+          <h2>To give</h2>
+          <p id="tray-empty" class="quiet">Add items from the list. You can change each amount here.</p>
+          <ul id="tray-list" class="rows"></ul>
+          <button id="give" class="primary" disabled>Give items</button>
+          <p id="give-info" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="logs" class="view" hidden>
+      <div class="head">
+        <h1>Logs</h1>
+        <div class="filters">
+          <label>Source <select id="log-source">
+            <option>GameServer</option><option>SdkServer</option><option>QueryGateway</option><option value="client">Client</option>
+          </select></label>
+          <label>Search <input id="log-search" type="search" placeholder="Text in the line" autocomplete="off"></label>
+          <label class="check"><input id="log-errors" type="checkbox"> Warnings and errors only</label>
+          <label class="check"><input id="log-follow" type="checkbox" checked> Follow new lines</label>
+          <label class="check"><input id="log-client" type="checkbox"> Record the client log from the next start</label>
+        </div>
+      </div>
+      <p id="log-empty" class="empty"></p>
+      <div id="log-lines" class="log" tabindex="0" role="region" aria-label="Log lines"></div>
+    </section>
+
+    <section id="advanced" class="view" hidden>
+      <div class="head"><h1>Advanced</h1></div>
+      <section>
+        <h2>Save backups</h2>
+        <p>A backup is a copy of all progress on the local server. You can restore one while the server is stopped, and the current save is backed up first.</p>
+        <button id="backup">Create backup</button>
+        <p id="backup-info" aria-live="polite"></p>
+        <ul id="backup-list" class="rows"></ul>
+      </section>
+      <section>
+        <h2>Reset chests</h2>
+        <p>Closes collected chests again, so you can open them once more. You keep the rewards you already got. Sealed chests do not change.</p>
+        <div class="filters">
+          <label>District <select id="reset-district"></select></label>
+          <button id="reset" disabled>Reset chests</button>
+        </div>
+        <p id="reset-info" aria-live="polite"></p>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

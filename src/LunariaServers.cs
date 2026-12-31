@@ -7,12 +7,16 @@ namespace SilverLauncher;
 public sealed class LunariaServers(Settings settings) : IDisposable
 {
     public const string Url = "http://127.0.0.1:10010/";
-    private static readonly int[] Ports = [10010, 10020, 30000, 30002];
+    public const int AdminPort = 30010;
+    private static readonly int[] Ports = [10010, 10020, 30000, 30002, AdminPort];
+    public static readonly (string Name, int Port)[] All = [("QueryGateway", 10020), ("SdkServer", 10010), ("GameServer", 30000)];
 
     private readonly List<Process> _running = [];
 
     private readonly string _pidFile = Path.Combine(settings.ProfilesDir, "servers.txt");
     private long _logPosition;
+
+    public string AdminToken { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     private string ServerLog => Path.Combine(settings.LogsDir, "GameServer.log");
     private string DllOf(string name) => Path.Combine(settings.LunariaDir, "Source", $"Lunaria.{name}", "bin", "Release", "net10.0", $"Lunaria.{name}.dll");
@@ -21,7 +25,7 @@ public sealed class LunariaServers(Settings settings) : IDisposable
 
     public void Check()
     {
-        foreach (var name in new[] { "QueryGateway", "SdkServer", "GameServer" })
+        foreach (var (name, _) in All)
             if (!File.Exists(DllOf(name))) throw new UserError($"{DllOf(name)} not found. Build Lunaria with: dotnet build -c Release");
     }
 
@@ -31,7 +35,7 @@ public sealed class LunariaServers(Settings settings) : IDisposable
         if (busy.Length > 0) throw new UserError($"Ports already in use: {string.Join(", ", busy)}. Is a server already running?");
         Directory.CreateDirectory(settings.LogsDir);
         File.Delete(_pidFile);
-        foreach (var (name, port) in new[] { ("QueryGateway", 10020), ("SdkServer", 10010), ("GameServer", 30000) }) StartOne(name, port);
+        foreach (var (name, port) in All) StartOne(name, port);
     }
 
     private void StartOne(string name, int port)
@@ -47,6 +51,11 @@ public sealed class LunariaServers(Settings settings) : IDisposable
         start.Environment["SdkServer__HotupdateManifestPath"] = settings.Manifest;
         start.Environment["LUNARIA_GameServer__ListenAddress"] = "127.0.0.1";
         start.Environment["QueryGateway__ListenAddress"] = "127.0.0.1";
+        if (name == "GameServer")
+        {
+            start.Environment["LUNARIA_GameServer__AdminPort"] = $"{AdminPort}";
+            start.Environment["LUNARIA_GameServer__AdminToken"] = AdminToken;
+        }
 
         var server = Process.Start(start)!;
         _running.Add(server);
@@ -110,7 +119,7 @@ public sealed class LunariaServers(Settings settings) : IDisposable
         server.WaitForExit();
     }
 
-    private static IEnumerable<int> Listening() =>
+    public static IEnumerable<int> Listening() =>
         IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port);
 }
 
@@ -120,6 +129,7 @@ public static class Log
     {
         var writer = file is null ? TextWriter.Null : TextWriter.Synchronized(new StreamWriter(
             new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true });
+        if (file is not null) File.SetCreationTimeUtc(file, DateTime.UtcNow); // LogTail sees by this that the log is a new one
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) writer.WriteLine(e.Data); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) writer.WriteLine(e.Data); };
         process.BeginOutputReadLine();

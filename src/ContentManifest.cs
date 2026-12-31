@@ -130,24 +130,34 @@ public static partial class ContentManifest
         var byKey = new Dictionary<string, int>();
         foreach (var (id, key) in catalog) byKey[(string)key!] = int.Parse(id);
 
-        var ids = new Dictionary<Guid4, int>();
-        foreach (var key in JsonNode.Parse(File.ReadAllText(settings.PakKeys))!["dynamicKeys"]!.AsArray())
-        {
-            var hex = ((string)key!["key"]!).Replace("0x", "", StringComparison.OrdinalIgnoreCase);
-            ids[Guid4.Parse((string)key["guid"]!)] = byKey.GetValueOrDefault(Convert.ToBase64String(Convert.FromHexString(hex)), MissingKey);
-        }
-        return ids;
+        return DynamicKeys(settings).ToDictionary(key => key.Guid,
+            key => byKey.GetValueOrDefault(Convert.ToBase64String(Convert.FromHexString(key.Hex)), MissingKey));
     }
 
-    private static int KeyId(FileInfo pak, Dictionary<Guid4, int> ids)
+    private static IEnumerable<(Guid4 Guid, string Hex)> DynamicKeys(Settings settings) =>
+        JsonNode.Parse(File.ReadAllText(settings.PakKeys))!["dynamicKeys"]!.AsArray()
+            .Select(key => (Guid4.Parse((string)key!["guid"]!), ((string)key["key"]!).Replace("0x", "", StringComparison.OrdinalIgnoreCase)))
+            .DistinctBy(key => key.Item1);
+
+    /// <summary>The key that opens a pak, for each installed pak.</summary>
+    public static Func<FileInfo, string> PakKeyFinder(Settings settings)
+    {
+        var main = (string)JsonNode.Parse(File.ReadAllText(settings.PakKeys))!["mainKey"]!;
+        var keys = DynamicKeys(settings).ToDictionary(key => key.Guid, key => key.Hex);
+        return pak => Match(pak, keys, main);
+    }
+
+    private static int KeyId(FileInfo pak, Dictionary<Guid4, int> ids) => Match(pak, ids, 0);
+
+    private static T Match<T>(FileInfo pak, Dictionary<Guid4, T> byGuid, T fallback)
     {
         using var stream = pak.OpenRead();
         stream.Seek(-Math.Min(stream.Length, 4096), SeekOrigin.End);
         var tail = new byte[stream.Length - stream.Position];
         stream.ReadExactly(tail);
         for (var i = 0; i + 16 <= tail.Length; i++)
-            if (ids.TryGetValue(Guid4.Read(tail.AsSpan(i)), out var id)) return id;
-        return 0;
+            if (byGuid.TryGetValue(Guid4.Read(tail.AsSpan(i)), out var found)) return found;
+        return fallback;
     }
 
     private readonly record struct Guid4(uint A, uint B, uint C, uint D)

@@ -17,5 +17,6 @@
     <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
     <Content Include="../client.json" Link="client.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="../pak/**" LinkBase="pak" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../ui/**" LinkBase="ui" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

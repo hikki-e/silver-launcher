@@ -55,6 +55,18 @@ dist\silver-launcher.exe start
 
 `check` changes nothing. If a value is wrong, it says which one.
 
+### 6. Or use the control page
+
+Double-click `dist\silver-launcher.exe`. It opens `http://127.0.0.1:10030/` in your browser. There you can start and stop
+the game, give yourself items by name, collect chests, read the server logs and back up or restore your save. Only your
+PC can open the page.
+
+Keep the console window open while you play. `Ctrl+C` in it asks the game to close and then puts your own files back.
+If you close the window instead, the game keeps running and your files come back when you close it.
+
+Backups are in `data\backups`. Restoring one first makes a backup of the current save. The item names are read from the
+installed client, for which `REPAK` and `PAK_KEYS` must be set.
+
 ## Values in `.env`
 
 Write one `NAME=value` per line. Paths may contain spaces and need no quotes. A relative path starts from the folder
@@ -68,7 +80,7 @@ that `.env` is in.
 | `DOTNET` | yes | `dotnet` |
 | `REPAK` | yes | `D:\Tools\repak\repak.exe` |
 | `MANIFEST` | yes | `data\manifest.json` |
-| `PAK_KEYS` | for `manifest` | `data\global-keys.json` |
+| `PAK_KEYS` | for `manifest` and `ui` | `data\global-keys.json` |
 | `DEVICE_UDID` | no | empty |
 
 ### `CLIENT_DIR`
@@ -120,10 +132,12 @@ and `a-f`.
 
 | Command | What it does |
 |---|---|
+| none, or `ui` | Opens the control page in the browser. |
 | `start` | Starts the server and the client. Close the client to stop. |
 | `start --log` | The same, and writes the client's log to `logs\client.log`. |
 | `check` | Checks the settings and the client version. |
 | `restore` | Puts your own files back after a crash or a closed window. `start` does this too. |
+| `restore --wait` | The same, but first waits until the client is closed. |
 | `manifest [log]` | Lists the installed content. |
 
 ## Problems
@@ -137,7 +151,9 @@ and `a-f`.
 | `... has no key for ...` | Update and rebuild Lunaria, then run `manifest` again. |
 | `... is not in this client version` | The client changed too much. `client.json` needs new values. |
 | `Lunaria....dll not found` | Do step 2 of the setup, and check `LUNARIA_DIR`. |
-| `Ports already in use` | Close the program that uses port 10010, 10020, 30000 or 30002. |
+| `Ports already in use` | Close the program that uses port 10010, 10020, 30000, 30002 or 30010. |
+| `Port 10030 can not be used` | Another program uses this port. Close it. |
+| Items have no names | Check `REPAK`, download the `PAK_KEYS` file again and reload the page. |
 | `... did not start` | Look at the files in `logs`. |
 | The client downloads content again | Run `start --log` once, then `manifest logs\client.log`. |
 | The window was closed or the PC crashed | Close the client and run `restore`. |
