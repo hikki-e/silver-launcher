@@ -300,7 +300,8 @@ public sealed class UiTests : IDisposable
         Write(@"ui\index.html", "<h1>page</h1>");
         Write(@"lunaria\game_server.db", "save");
         Write(@"logs\GameServer.log", "00:00:01.000 INF hello\n");
-        using var server = new UiServer(new Settings(Write(".env", "CLIENT_DIR=client\nPROFILES_DIR=profiles\nLUNARIA_DIR=lunaria\n")), Port, Path.Combine(_root, "ui"));
+        Write("build.cmd", "@if exist broken.txt (echo A.cs: error CS1: broken& exit /b 1) else echo %1 %~nx2");
+        using var server = new UiServer(new Settings(Write(".env", "CLIENT_DIR=client\nPROFILES_DIR=profiles\nLUNARIA_DIR=lunaria\nDOTNET=build.cmd\n")), Port, Path.Combine(_root, "ui"));
         Assert.False(server.AlreadyOpen());
         server.Start();
         Assert.True(server.AlreadyOpen());
@@ -331,8 +332,16 @@ public sealed class UiTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "lunaria", "game_server.db"), "changed");
         Assert.Equal(HttpStatusCode.OK, (await Post("/api/backups/restore", $$"""{"name":"{{made["name"]}}"}""", null)).StatusCode);
         Assert.Equal("save", File.ReadAllText(Path.Combine(_root, "lunaria", "game_server.db")));
+
+        Assert.Equal(HttpStatusCode.OK, (await Post("/api/rebuild", "{}", null)).StatusCode);
+        Assert.Equal(["build Lunaria.QueryGateway", "build Lunaria.SdkServer", "build Lunaria.GameServer"], File.ReadAllLines(Path.Combine(_root, "logs", "build.log")));
+        Write(@"lunaria\broken.txt", "");
+        var failed = await Post("/api/rebuild", "{}", null);
+        Assert.Equal(HttpStatusCode.Conflict, failed.StatusCode);
+        Assert.Contains("A.cs: error CS1: broken", await failed.Content.ReadAsStringAsync());
+
         using (Session.Lock(new Settings(Path.Combine(_root, ".env"))))
-            Assert.Equal(HttpStatusCode.Conflict, (await Post("/api/backups", "{}", null)).StatusCode);
+            foreach (var path in new[] { "backups", "rebuild" }) Assert.Equal(HttpStatusCode.Conflict, (await Post($"/api/{path}", "{}", null)).StatusCode);
 
         async Task<HttpResponseMessage> Post(string path, string body, string? origin)
         {

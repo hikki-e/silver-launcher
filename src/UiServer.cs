@@ -186,6 +186,12 @@ public sealed class UiServer(Settings settings, int port = 10030, string? files 
                 if (_session.Phase == "stopped") throw new RequestError(409, "The game is not running.");
                 _session.Stop(closeClient: true);
                 return (202, Json(new { }));
+            case ("POST", "rebuild"):
+                WhileStopped(() => {
+                    Session.CleanUp(settings); // servers left over from a crash keep their files locked
+                    new LunariaServers(settings).Build();
+                });
+                return Ok(new { });
             case ("POST", "backups"): return Ok(CreateBackup());
             case ("POST", "backups/restore"):
                 var name = Body(request)["name"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : throw new RequestError(400, "The name of the backup is missing.");

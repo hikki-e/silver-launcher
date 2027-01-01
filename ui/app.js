@@ -93,6 +93,7 @@ function render() {
   if (tray.size && !inWorld()) $('give-info').textContent = 'Enter the world with your character first.';
   else if ($('give-info').textContent.startsWith('Enter the world')) $('give-info').textContent = '';
   for (const button of document.querySelectorAll('#backup-list button')) button.disabled = state.phase !== 'stopped';
+  $('rebuild').disabled = Boolean($('rebuild').dataset.busy) || state.phase !== 'stopped';
   renderReset();
 }
 
@@ -114,7 +115,7 @@ function renderStatus() {
   if (state.phase !== 'running') disarm(power);
   if (!power.classList.contains('armed')) power.textContent = label;
   power.className = state.phase === 'running' ? power.className.replace('primary', '') : 'primary';
-  power.disabled = !['stopped', 'running'].includes(state.phase);
+  power.disabled = !['stopped', 'running'].includes(state.phase) || Boolean($('rebuild').dataset.busy);
 }
 
 async function power() {
@@ -691,6 +692,11 @@ $('reset').onclick = () => confirmed($('reset'), 'Close them again?') && run($('
   for (const id of reset) fresh.delete(id);
   await loadChests();
   return `${plural(reset.length, 'chest')} closed again.`;
+});
+
+$('rebuild').onclick = () => run($('rebuild'), $('rebuild-info'), 'Building. This can take a few minutes.', async () => {
+  await api('rebuild', {});
+  return 'Built. Press Start to use the new server.';
 });
 
 // Updates

@@ -71,6 +71,9 @@ back up or restore your save. Only your PC can open the page.
 Keep the console window open while you play. `Ctrl+C` in it asks the game to close and then puts your own files back.
 If you close the window instead, the game keeps running and your files come back when you close it.
 
+After you update or change Lunaria, stop the game and press **Rebuild server** under **Advanced**. It does the same as step 2
+and does not download updates.
+
 Backups are in `data\backups`. Restoring one first makes a backup of the current save. The names are read from the
 installed client, for which `REPAK` and `PAK_KEYS` must be set.
 
@@ -161,6 +164,7 @@ and `a-f`.
 | `Ports already in use` | Close the program that uses port 10010, 10020, 30000, 30002 or 30010. |
 | `Port 10030 can not be used` | Another program uses this port. Close it. |
 | Items have no names | Check `REPAK`, download the `PAK_KEYS` file again and reload the page. |
+| `... could not be built` | The message shows the first error, `logs\build.log` shows all of them. |
 | `... did not start` | Look at the files in `logs`. |
 | `... queryversionres.json is for version ...` | Update Lunaria, then run `manifest` again. |
 | The client downloads content again | Run `start --log` once, then `manifest logs\client.log`. |

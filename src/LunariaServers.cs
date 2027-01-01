@@ -29,6 +29,32 @@ public sealed class LunariaServers(Settings settings) : IDisposable
             if (!File.Exists(DllOf(name))) throw new UserError($"{DllOf(name)} not found. Build Lunaria with: dotnet build -c Release");
     }
 
+    /// <summary>Builds the servers from the sources in LUNARIA_DIR. They must not be running.</summary>
+    public void Build()
+    {
+        Directory.CreateDirectory(settings.LogsDir);
+        var file = Path.Combine(settings.LogsDir, "build.log");
+        using var log = TextWriter.Synchronized(new StreamWriter(file) { AutoFlush = true });
+        foreach (var (name, _) in All)
+        {
+            Console.WriteLine($"Building {name}.");
+            // Build servers would outlive the build and keep its output open, so WaitForExit would not return.
+            var start = DotNet("build", Path.Combine(settings.LunariaDir, "Source", $"Lunaria.{name}"), "-c", "Release", "--disable-build-servers");
+            string? problem = null;
+            using var build = Process.Start(start)!;
+            build.OutputDataReceived += (_, e) => {
+                if (e.Data is null) return;
+                log.WriteLine(e.Data);
+                if (e.Data.Contains(": error ")) problem ??= e.Data.Trim();
+            };
+            build.ErrorDataReceived += (_, e) => { if (e.Data is not null) log.WriteLine(e.Data); };
+            build.BeginOutputReadLine();
+            build.BeginErrorReadLine();
+            build.WaitForExit();
+            if (build.ExitCode != 0) throw new UserError($"{name} could not be built. {problem} See {file}.");
+        }
+    }
+
     public void Start()
     {
         var busy = Listening().Intersect(Ports).ToArray();
@@ -38,9 +64,9 @@ public sealed class LunariaServers(Settings settings) : IDisposable
         foreach (var (name, port) in All) StartOne(name, port);
     }
 
-    private void StartOne(string name, int port)
+    private ProcessStartInfo DotNet(params string[] arguments)
     {
-        var start = new ProcessStartInfo(settings.DotNet, [DllOf(name)]) {
+        var start = new ProcessStartInfo(settings.DotNet, arguments) {
             WorkingDirectory = settings.LunariaDir,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -48,6 +74,12 @@ public sealed class LunariaServers(Settings settings) : IDisposable
             RedirectStandardError = true
         };
         if (Path.IsPathRooted(settings.DotNet)) start.Environment["DOTNET_ROOT"] = Path.GetDirectoryName(settings.DotNet);
+        return start;
+    }
+
+    private void StartOne(string name, int port)
+    {
+        var start = DotNet(DllOf(name));
         start.Environment["SdkServer__HotupdateManifestPath"] = settings.Manifest;
         start.Environment["LUNARIA_GameServer__ListenAddress"] = "127.0.0.1";
         start.Environment["QueryGateway__ListenAddress"] = "127.0.0.1";

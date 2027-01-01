@@ -37,7 +37,7 @@ after it closes. Item names come from the installed client, about 3,000 of 3,500
 - Chests: list by region and type, collect the selected unsealed ones. Sealed ones are listed with their reason only.
 - Logs: GameServer, SdkServer, QueryGateway and client, with search and an errors-only filter.
 - Start, stop and status of the servers, the client and the player.
-- Advanced: save backups and chest reset. The user wants these out of the main flow.
+- Advanced: save backups, chest reset and rebuilding the server. The user wants these out of the main flow.
 - Terms: the game says "Mini Enigma" for the small puzzles that seal some chests.
 
 ## Evidence on Hand
