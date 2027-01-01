@@ -5,6 +5,10 @@ stops the server when you close the client. Your own client files are moved asid
 
 The server only accepts connections from your PC.
 
+> [!NOTE]
+> The launcher uses our own fork of Lunaria, not the [original project](https://github.com/Yoshk4e/Lunaria). The
+> `silver-launcher` branch of the fork adds what the control page needs, free checkout and extra promo codes.
+
 ## Setup
 
 You need Windows, the installed and fully updated client, [Git](https://git-scm.com/downloads) and the
