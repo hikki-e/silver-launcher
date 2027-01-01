@@ -1,6 +1,6 @@
 # silver-launcher
 
-Starts a local [Lunaria](https://github.com/Yoshk4e/Lunaria) server and the 1.0 client together with one command, and
+Starts a local [Lunaria](https://github.com/hikki-e/Lunaria/tree/silver-launcher) server and the 1.0 client together with one command, and
 stops the server when you close the client. Your own client files are moved aside while it runs and put back afterwards.
 
 The server only accepts connections from your PC.
@@ -15,7 +15,7 @@ You need Windows, the installed and fully updated client, [Git](https://git-scm.
 Put them next to each other in one folder:
 
 ```powershell
-git clone https://github.com/Yoshk4e/Lunaria
+git clone -b silver-launcher https://github.com/hikki-e/Lunaria
 git clone https://github.com/hikki-e/silver-launcher
 ```
 
