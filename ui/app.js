@@ -350,7 +350,7 @@ function options(select, first, entries) {
 
 // Collectables
 
-const THINGS = { artwork: 'Artworks', record: 'Records', writing: 'Writings', keepsake: 'Keepsakes', package: 'Lost packages', gossip: 'Streetside Gossip' };
+const THINGS = { artwork: 'Artworks', record: 'Records', writing: 'Writings', keepsake: 'Keepsakes', package: 'Lost packages', gossip: 'Streetside Gossip', gift: 'Gifts from passers-by' };
 let things = remembered('collectables');
 const skippedThingKinds = new Set();
 const leftThings = new Set();
@@ -402,7 +402,7 @@ function thingChoices() {
 
 function thingRow(thing) {
   const name = thingName(thing);
-  const status = { collected: ', collected', sealed: ', part of a quest' }[thing.state] ?? '';
+  const status = { collected: ', collected', sealed: thing.id[0] === 'q' ? ', visit the district first' : ', part of a quest' }[thing.state] ?? '';
   const what = el('span', { className: 'what' }, name, el('small', { textContent: district(thing.block) + status }));
   const plate = el('i', { className: 'tile', data: { look: thing.state === 'sealed' ? 'sealed' : 'collected' } });
   if (thing.state === 'collected') return el('li', {}, plate, what);
