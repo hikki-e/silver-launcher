@@ -466,6 +466,7 @@ function missionStates() {
   const ready = new Set(progress.ready.map(([type, id]) => missionKey(type, id)));
   const active = new Map(progress.active.map(row => [missionKey(row.type, row.id), row]));
   const endings = new Set(progress.trueEndings);
+  const level = state.player?.level ?? 0;
   const done = mission => mission.done[mission.any ? 'some' : 'every'](id => finished.has(missionKey(mission.type, id)));
   const byRow = new Map(catalog.missions.flatMap(mission => mission.rows.map(row => [missionKey(mission.type, row), mission])));
   return catalog.missions.map(mission => {
@@ -478,7 +479,7 @@ function missionStates() {
       ...new Set(mission.needs.filter(([type, id]) => !finished.has(missionKey(type, id))).map(([type, id]) => [byRow.get(missionKey(type, id)), id])
         // Some missions open only after one of the endings, which is the true one.
         .filter(([other]) => other && other !== mission).map(([other, id]) => other.any && other.done.includes(id) ? `get the true ending of ${other.name}` : `finish ${other.name}`)),
-      ...mission.level > (state.player?.level ?? 0) ? [`reach level ${mission.level}`] : []
+      ...mission.level > level ? [`reach level ${mission.level}`] : []
     ];
     return { mission, state, running, needs, otherEnding: mission.any && state === 'finished' && !mission.rows.some(id => endings.has(id)) };
   });
